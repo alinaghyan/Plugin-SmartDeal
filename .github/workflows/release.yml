@@ -1,0 +1,96 @@
+# Publishes a GitHub Release whenever the "Version:" header of the main plugin
+# file changes on the main branch. Sites running the plugin then see
+# "update available" in WordPress (Plugins / Updates screens).
+#
+#   1. Bump "Version:" (and the matching version constant) in smartdeal.php.
+#   2. Commit and push to main.
+#   3. This workflow builds plugin-smartdeal.zip and creates release v<version>.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  MAIN_FILE: smartdeal.php
+  SLUG: plugin-smartdeal
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read plugin version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -E '^[[:space:]/*#@]*Version:' "$MAIN_FILE" | sed -E 's/.*Version:[[:space:]]*//' | tr -d '\r[:space:]')
+          if [ -z "$VERSION" ]; then echo "::error::No Version header in $MAIN_FILE"; exit 1; fi
+          # Every hard-coded version in the main file must match the header.
+          while read -r other; do
+            if [ "$other" != "$VERSION" ]; then
+              echo "::error file=$MAIN_FILE::Header says $VERSION but the file also contains version $other. Update both."
+              exit 1
+            fi
+          done < <(grep -oE "(VERSION'?,? *=?>? *|'version' *=> *)'[0-9][0-9A-Za-z.-]*'" "$MAIN_FILE" | grep -oE "'[0-9][0-9A-Za-z.-]*'" | tr -d "'")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$VERSION already exists; nothing to publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup PHP
+        if: steps.version.outputs.exists == 'false'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: PHP syntax check
+        if: steps.version.outputs.exists == 'false'
+        shell: bash
+        run: |
+          set -e
+          find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Build plugin zip
+        if: steps.version.outputs.exists == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build && mkdir -p "build/$SLUG"
+          rsync -a --exclude-from=.distignore ./ "build/$SLUG/"
+          (cd build && zip -qr "../$SLUG.zip" "$SLUG")
+          unzip -l "$SLUG.zip" | tail -n 1
+          test -f "build/$SLUG/$MAIN_FILE"
+
+      - name: Publish release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_ARGS=(--generate-notes)
+          if [ -f CHANGELOG.md ]; then
+            # Use the section of CHANGELOG.md for this version when present.
+            awk -v v="$VERSION" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
+            if [ -s notes.md ]; then NOTES_ARGS=(--notes-file notes.md); fi
+          fi
+          gh release create "v$VERSION" "$SLUG.zip" --title "نسخه $VERSION" --target "$GITHUB_SHA" "${NOTES_ARGS[@]}"
