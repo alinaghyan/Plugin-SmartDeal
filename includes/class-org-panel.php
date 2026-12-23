@@ -59,12 +59,13 @@ final class Org_Panel {
 			return;
 		}
 		if ( isset( $_GET['org_panel'] ) && ! is_user_logged_in() ) { // phpcs:ignore
-			setcookie( 'smartdeal_panel', '1', time() + 15 * MINUTE_IN_SECONDS, COOKIEPATH ?: '/', COOKIE_DOMAIN, is_ssl(), true );
+			setcookie( 'smartdeal_panel', 'join' === $_GET['org_panel'] ? 'join' : '1', // phpcs:ignore
+				 time() + 15 * MINUTE_IN_SECONDS, COOKIEPATH ?: '/', COOKIE_DOMAIN, is_ssl(), true );
 		} elseif ( isset( $_COOKIE['smartdeal_panel'] ) && is_user_logged_in() ) {
 			setcookie( 'smartdeal_panel', '', time() - 3600, COOKIEPATH ?: '/', COOKIE_DOMAIN, is_ssl(), true );
 			$org = Orgs::of_manager( get_current_user_id() );
-			if ( $org ) {
-				wp_safe_redirect( self::url( $org ) );
+			if ( $org || ( 'join' === $_COOKIE['smartdeal_panel'] && Org_Signup::open() ) ) {
+				wp_safe_redirect( $org ? self::url( $org ) : Org_Signup::url() );
 				exit;
 			}
 		}
@@ -99,6 +100,9 @@ final class Org_Panel {
 			Org_View::shared( $asked );
 		}
 		$uid = get_current_user_id();
+		if ( ! $asked && ! Orgs::of_manager( $uid ) && Org_Signup::open() && ( 'join' === self::q( 'v' ) || ( $uid && ! Org_Signup::is_staff( $uid ) ) ) ) {
+			self::join();
+		}
 		if ( ! $uid ) {
 			Org_View::login( $asked );
 		}
@@ -124,6 +128,32 @@ final class Org_Panel {
 			Org_View::consent( $org, $c );
 		}
 		Org_View::page( $org, sanitize_key( self::q( 'v', 'home' ) ) );
+	}
+
+	/** Registration of an organization; an account without a panel also lands here. @return never */
+	private static function join(): void {
+		$err = '';
+		$old = array();
+		if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			$in  = wp_unslash( $_POST ); // phpcs:ignore
+			$old = Org_Signup::clean( $in );
+			if ( ! wp_verify_nonce( sanitize_key( $in['_n'] ?? '' ), 'smartdeal_join' ) ) {
+				$err = 'صفحه قدیمی شده بود؛ دوباره بفرستید.';
+			} elseif ( ! empty( $in['website'] ) ) { // Hidden from people; robots fill it.
+				$err = 'ارسال نشد. دوباره امتحان کنید.';
+			} else {
+				$org = Org_Signup::submit( $in );
+				if ( ! is_wp_error( $org ) ) {
+					if ( $org ) {
+						self::flash( 'پنل سازمان شما آماده است. از «کارکنان» شروع کنید یا اعتبار بخرید.' );
+					}
+					wp_safe_redirect( $org ? self::url( Orgs::get( $org ) ) : Org_Signup::url() );
+					exit;
+				}
+				$err = $org->get_error_message();
+			}
+		}
+		Org_View::join( $old, $err );
 	}
 
 	private static function print_bill( array $org ): void {

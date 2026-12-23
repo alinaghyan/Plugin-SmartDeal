@@ -22,6 +22,7 @@ foreach ( array( 'smartdeal_settings', 'smartdeal_db', 'smartdeal_sync', 'smartd
 	delete_option( $smartdeal_option );
 }
 $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE 'smartdeal\\_auto\\_%'" ); // phpcs:ignore
+$wpdb->query( "DELETE FROM $wpdb->usermeta WHERE meta_key LIKE '\\_smartdeal\\_org\\_ask%'" ); // phpcs:ignore
 // Birth dates and consent belong to the customers, so user meta stays.
 foreach ( array( 'administrator', 'shop_manager' ) as $smartdeal_role ) {
 	$smartdeal_role = get_role( $smartdeal_role );

@@ -5,7 +5,7 @@
  * It creates users, products and orders. Never run it on a live shop.
  */
 
-use SmartDeal\{Account, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
+use SmartDeal\{Account, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
 
 if ( 'local' !== wp_get_environment_type() && ! defined( 'SMARTDEAL_TEST' ) ) {
 	exit( "Set WP_ENVIRONMENT_TYPE=local first.\n" );
@@ -31,6 +31,7 @@ delete_option( Util::OPTION );
 delete_metadata( 'user', 0, 'otino_national_code', '', true ); // Left by an earlier run.
 delete_metadata( 'user', 0, '_smswt_login_mobile', '', true );
 delete_metadata( 'user', 0, 'malidev_mobile', '', true );
+delete_metadata( 'user', 0, '_smartdeal_org', '', true ); // Organization ids start over.
 Util::save_settings( array( 'sms_provider' => 'kavenegar', 'sms_key' => Util::encrypt( 'KEY' ), 'window_from' => 0, 'window_to' => 24 ) );
 $sent = array();
 $http = 'ok';
@@ -1091,6 +1092,22 @@ ok( Orgs::on() && Gifts::on() && Wallet::on(), 'everything' );
 update_option( 'smartdeal_setup', 'done', false );
 Util::save_settings( array( 'wallet_on' => 0, 'orgs_on' => 0, 'gifts_on' => 0 ) );
 
+/* ---- a Persian-date plugin changes wp_date() ---- */
+$right = array( Jalali::parts( 1798026382 ), Orgs::period( 1798026382 ) );
+$twice = static function ( $d, $format, $ts, $tz ) {
+	return 'Y-n-j' === $format ? implode( '-', Jalali::from_gregorian( ...array_map( 'intval', explode( '-', ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( $tz )->format( 'Y-n-j' ) ) ) ) ) : $d;
+};
+add_filter( 'wp_date', $twice, 100, 4 );
+ok( array( array( 1405, 10, 2 ), '1405-10' ) === $right && array( Jalali::parts( 1798026382 ), Orgs::period( 1798026382 ) ) === $right, 'dates are converted once', array( $right, Jalali::parts( 1798026382 ) ) );
+remove_filter( 'wp_date', $twice, 100 );
+$oid = Orgs::create( 'سال اشتباه' );
+foreach ( array( '0784-07', '0784-08', '0784-09' ) as $i => $pd ) {
+	$wpdb->insert( DB::t( 'org_dues' ), array( 'org_id' => $oid, 'mobile' => mob(), 'order_id' => 1, 'n' => $i + 1, 'parts' => 3, 'amount' => 5, 'period' => $pd, 'status' => 'open', 'created_at' => '2026-12-23 11:47:00' ) );
+}
+add_option( 'smartdeal_auto_' . $oid . '_0784-07', array( 'step' => 'done', 'text' => '', 'batch' => 0, 'at' => 1798026382 ), '', false );
+Orgs::repair_periods();
+ok( array( '1405-10', '1405-11', '1405-12' ) === array_column( Org_Salary::dues( $oid ), 'period' ) && 'done' === ( get_option( 'smartdeal_auto_' . $oid . '_1405-10' )['step'] ?? '' ) && false === get_option( 'smartdeal_auto_' . $oid . '_0784-07' ), 'months saved with the wrong year are put back', Org_Salary::dues( $oid ) );
+
 /* ---- import wizard ---- */
 [ $sr, $sg ] = Admin_Import::sample();
 $sf = Export::xlsx( $sr, array( 'text' => array( 0, 1, 7, 9 ), 'guide' => $sg ) );
@@ -1120,6 +1137,54 @@ $c  = camp( 'once', array( 'schedule' => array( 'send_at' => $at, 'repeat' => 'y
 ok( '1405/10/30 18:30' === Util::date( Campaigns::next_run( $c, $at ), true, true ), 'yearly on the Jalali date', Util::date( Campaigns::next_run( $c, $at ), true, true ) );
 $c['config']['schedule']['repeat'] = 'monthly';
 ok( Campaigns::next_run( $c, $at ) > time() && '18:30' === Util::raw_date( 'H:i', Campaigns::next_run( $c, $at ) ), 'monthly' );
+
+/* ---- an organization registers itself ---- */
+Util::save_settings( array( 'orgs_on' => 1, 'wallet_on' => 1, 'wallet_engine' => 'own', 'org_join' => 'approve' ) );
+$wpdb->query( "DELETE FROM $wpdb->usermeta WHERE meta_key LIKE '_smartdeal_org_ask%'" );
+$wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '_transient%smartdeal_rl_%'" );
+wp_cache_flush();
+$mk = static fn( string $r ) => (int) wp_insert_user( array( 'user_login' => 'j' . wp_generate_password( 8, false ), 'user_pass' => 'x', 'user_email' => strtolower( wp_generate_password( 10, false ) ) . '@t.test', 'role' => $r ) );
+$ja = $mk( 'customer' );
+$in = array( 'name' => 'شرکت آزمون ' . wp_generate_password( 5, false ), 'person' => 'سارا نوری', 'mobile' => '۰۹۱۲۰۰۰۷۷۰۱', 'people' => '۱۲۰', 'info' => array( 'national_id' => '۱۰۱۰۰' ) );
+$n0 = count( Orgs::all() );
+$l0 = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'lists' ) );
+wp_set_current_user( $ja );
+ok( 0 === Org_Signup::submit( $in ) && 'pending' === Org_Signup::of( $ja )['state'] && 1 === Org_Signup::count(), 'request waits' );
+ok( $n0 === count( Orgs::all() ) && $l0 === (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'lists' ) ) && null === Orgs::of_manager( $ja ), 'nothing exists before the answer' );
+ok( is_wp_error( Org_Signup::submit( $in ) ), 'one request at a time' );
+ok( Org_Signup::reject( $ja, 'x' ) && ! Org_Signup::reject( $ja, 'x' ), 'rejected once' );
+Org_Signup::submit( $in );
+Org_Signup::reject( $ja, 'ناقص' );
+ok( 'rejected' === Org_Signup::of( $ja )['state'] && 'ناقص' === Org_Signup::of( $ja )['reason'] && 0 === Org_Signup::submit( $in ), 'reason is kept and a new try is possible' );
+$jo = Org_Signup::approve( $ja );
+$o  = is_int( $jo ) ? Orgs::get( $jo ) : array();
+ok( is_int( $jo ) && $jo === ( Orgs::of_manager( $ja )['id'] ?? 0 ) && '10100' === $o['info']['national_id'] && '09120007701' === $o['info']['phone'] && null === Org_Signup::of( $ja ), 'approved: role, organization, details', $jo );
+ok( Orgs::can( $o, 'buy', $ja ) && Orgs::can( $o, 'import', $ja ) && Orgs::can( $o, 'give', $ja ) && ! Orgs::can( $o, 'account', $ja ) && ! Orgs::can( $o, 'salary', $ja ), 'may buy, import and share, but not owe' );
+ok( is_wp_error( Org_Signup::approve( $ja ) ) && is_wp_error( Org_Signup::submit( $in ) ), 'no second answer, no second organization' );
+$jb = $mk( 'customer' );
+wp_set_current_user( $jb );
+Org_Signup::submit( $in );
+ok( $jo === Org_Signup::approve( $jb, $jo ) && 2 === count( Orgs::managers( $jo ) ), 'joins an existing organization' );
+foreach ( array( 'administrator', 'shop_manager', 'editor', 'smartdeal_manager' ) as $r ) {
+	$js = $mk( $r );
+	wp_set_current_user( $js );
+	ok( is_wp_error( Org_Signup::submit( $in ) ) && in_array( $r, get_userdata( $js )->roles, true ), "staff keeps its role: $r" );
+}
+Util::save_settings( array( 'org_join' => 'auto' ) );
+$jc = $mk( 'customer' );
+wp_set_current_user( $jc );
+$jo2 = Org_Signup::submit( $in );
+ok( is_int( $jo2 ) && $jo2 > $jo && 200.0 === Orgs::limit( Orgs::get( $jo2 ), 'members' ), 'automatic: always its own organization, with a staff limit', $jo2 );
+Util::save_settings( array( 'org_join' => 'off' ) );
+$jd = $mk( 'customer' );
+wp_set_current_user( $jd );
+ok( is_wp_error( Org_Signup::submit( $in ) ) && null === Org_Signup::of( $jd ), 'closed' );
+Util::save_settings( array( 'org_join' => 'approve' ) );
+Org_Signup::submit( $in );
+Orgs::assign( $jd, $jo );
+ok( null === Org_Signup::of( $jd ), 'made a manager by hand: the request is gone' );
+wp_set_current_user( 0 );
+Util::save_settings( array( 'orgs_on' => 0, 'wallet_on' => 0 ) );
 
 /* ---- popups ---- */
 $w = Popups::defaults()['where'];

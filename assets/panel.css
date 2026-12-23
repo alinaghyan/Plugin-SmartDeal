@@ -174,6 +174,12 @@ summary{display:flex;justify-content:space-between;padding:12px 2px;cursor:point
 .gate input[type=submit]{width:100%;min-height:46px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:700;cursor:pointer}
 .or{margin:16px 0 10px;font-size:13px;color:var(--mute)}
 .quiet{font-size:13.5px}
+.gate__box .join{margin:14px 0 0;font-size:14px}
+.is-join .gate__box{max-width:540px}
+.is-join form{margin-top:16px;text-align:right}
+.is-join .quiet{display:inline-block;margin-top:14px}
+@media(max-width:520px){.is-join .pair{grid-template-columns:1fr}}
+.trap{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .is-shared{display:block}
 .shared{display:flex;gap:12px;align-items:center;margin-bottom:26px}
 .shared .logo{background:var(--ac);color:#fff}

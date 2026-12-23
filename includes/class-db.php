@@ -10,7 +10,7 @@ namespace SmartDeal;
 defined( 'ABSPATH' ) || exit;
 
 final class DB {
-	public const VERSION = '1.4.0';
+	public const VERSION = '1.5.0';
 	public const TABLES  = array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'messages', 'carts', 'optout', 'log' );
 
 	public static function t( string $name ): string {

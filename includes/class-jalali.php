@@ -72,8 +72,13 @@ final class Jalali {
 		return array( $jy, 12, 30 ) === self::from_gregorian( $gy, $gm, $gd ) ? 30 : 29;
 	}
 
-	/** Today (or any timestamp) in the site timezone. @return int[] [jy, jm, jd] */
+	/**
+	 * Today (or any timestamp) in the site timezone. Never through wp_date(): Persian-date plugins already
+	 * turn its result into Jalali, and converting twice gives the year 784.
+	 *
+	 * @return int[] [jy, jm, jd]
+	 */
 	public static function parts( ?int $ts = null ): array {
-		return self::from_gregorian( ...array_map( 'intval', explode( '-', wp_date( 'Y-n-j', $ts ?? time() ) ) ) );
+		return self::from_gregorian( ...array_map( 'intval', explode( '-', Util::raw_date( 'Y-n-j', $ts ?? time() ) ) ) );
 	}
 }

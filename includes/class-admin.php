@@ -107,7 +107,7 @@ final class Admin {
 		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'dashboard';
 		echo '<div class="sd" dir="rtl"><header class="sd-top"><div class="sd-brand">' . Ui::icon( 'tag' ) . '<div><h1>تخفیف هوشمند</h1><span>SmartDeal ' . esc_html( Util::fa( SMARTDEAL_VERSION ) ) . '</span></div></div><nav class="sd-tabs" aria-label="بخش‌های افزونه">'; // phpcs:ignore
 		foreach ( $tabs as $k => $label ) {
-			echo '<a href="' . esc_url( self::url( array( 'tab' => $k ) ) ) . '"' . ( $k === $tab ? ' class="is-on" aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+			echo '<a href="' . esc_url( self::url( array( 'tab' => $k ) ) ) . '"' . ( $k === $tab ? ' class="is-on" aria-current="page"' : '' ) . '>' . esc_html( $label . ( 'orgs' === $k && Org_Signup::count() ? ' (' . Util::num( Org_Signup::count() ) . ')' : '' ) ) . '</a>';
 		}
 		echo '</nav></header><hr class="wp-header-end">';
 		self::flashes();
@@ -568,6 +568,49 @@ final class Admin {
 		return $to;
 	}
 
+	/** «کاربران ← مدیر سازمان شود»: works for accounts without an email too, which WordPress's own form refuses. */
+	private static function do_org_make( array $in ): array {
+		$uid  = absint( $in['user'] ?? 0 );
+		$user = $uid ? get_userdata( $uid ) : false;
+		$back = array( 'tab' => 'orgs' );
+		if ( ! $user || ! current_user_can( 'promote_users' ) || Org_Signup::is_staff( $uid ) || Orgs::of_manager( $uid ) ) {
+			self::flash( 'این حساب را نمی‌شود مدیر سازمان کرد.', 'bad' );
+			return $back;
+		}
+		$org = absint( $in['org'] ?? 0 );
+		$org = $org ? ( Orgs::get( $org )['id'] ?? 0 ) : Orgs::create( is_string( $in['name'] ?? null ) ? $in['name'] : '' );
+		if ( ! $org ) {
+			self::flash( 'نام سازمان را بنویسید یا از فهرست انتخاب کنید.', 'bad' );
+			return $back + array( 'make' => $uid );
+		}
+		$user->set_role( Orgs::ROLE );
+		Orgs::assign( $uid, $org, sanitize_key( $in['level'] ?? 'full' ) );
+		Orgs::log( $org, 'edit', 'مدیر تازه: ' . $user->display_name );
+		self::flash( 'پنل برای «' . $user->display_name . '» باز شد. دسترسی‌ها و سقف‌ها را ببینید.' );
+		return $back + array( 'org' => $org );
+	}
+
+	/** Answer to an organization that registered itself on the site. */
+	private static function do_org_join( array $in ): array {
+		$uid = absint( $in['user'] ?? 0 );
+		if ( ! current_user_can( 'promote_users' ) ) {
+			self::flash( 'اجازهٔ تغییر نقش کاربران را ندارید.', 'bad' );
+			return array( 'tab' => 'orgs' );
+		}
+		if ( empty( $in['yes'] ) ) {
+			$ok = Org_Signup::reject( $uid, is_string( $in['reason'] ?? null ) ? $in['reason'] : '' );
+			self::flash( $ok ? 'درخواست رد شد و به متقاضی خبر داده شد.' : 'این درخواست قبلاً پاسخ داده شده است.', $ok ? 'ok' : 'bad' );
+			return array( 'tab' => 'orgs' );
+		}
+		$org = Org_Signup::approve( $uid, absint( $in['org'] ?? 0 ) );
+		if ( is_wp_error( $org ) ) {
+			self::flash( $org->get_error_message(), 'bad' );
+			return array( 'tab' => 'orgs' );
+		}
+		self::flash( 'پنل باز شد و به مدیر سازمان خبر داده شد. دسترسی‌ها و سقف‌ها را ببینید.' );
+		return array( 'tab' => 'orgs', 'org' => $org );
+	}
+
 	private static function do_org_unlink( array $in ): array {
 		$org = self::org( $in );
 		$uid = absint( $in['user'] ?? 0 );
@@ -746,7 +789,7 @@ final class Admin {
 				$out[ $k ] = in_array( $k, array( 'email_footer', 'gift_amounts', 'gift_sms' ), true ) ? sanitize_textarea_field( (string) $v ) : sanitize_text_field( (string) $v );
 			}
 		}
-		$allowed = array( 'sms_provider' => array( 'auto', 'kavenegar', 'smsir', 'melipayamak', 'off' ), 'smtp_secure' => array( 'tls', 'ssl', 'none' ), 'calendar' => array( 'jalali', 'gregorian' ), 'wallet_engine' => array( 'auto', 'own', 'external' ) );
+		$allowed = array( 'sms_provider' => array( 'auto', 'kavenegar', 'smsir', 'melipayamak', 'off' ), 'smtp_secure' => array( 'tls', 'ssl', 'none' ), 'calendar' => array( 'jalali', 'gregorian' ), 'wallet_engine' => array( 'auto', 'own', 'external' ), 'org_join' => array_keys( Org_Signup::MODES ) );
 		foreach ( $allowed as $k => $ok ) {
 			$out[ $k ] = in_array( $out[ $k ], $ok, true ) ? $out[ $k ] : $d[ $k ];
 		}

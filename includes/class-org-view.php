@@ -80,7 +80,46 @@ final class Org_View {
 			echo '<a class="btn is-main is-wide" href="' . esc_url( add_query_arg( 'org_panel', 1, wc_get_page_permalink( 'myaccount' ) ) ) . '">ورود با کد پیامکی</a><div class="or">یا با رمز عبور</div>';
 		}
 		wp_login_form( array( 'redirect' => $to, 'label_username' => 'نام کاربری، موبایل یا ایمیل', 'label_password' => 'رمز عبور', 'label_remember' => 'مرا به خاطر بسپار', 'label_log_in' => 'ورود به پنل' ) );
-		echo '<a class="quiet" href="' . esc_url( wp_lostpassword_url( $to ) ) . '">رمزم را فراموش کرده‌ام</a></main></body></html>';
+		echo '<a class="quiet" href="' . esc_url( wp_lostpassword_url( $to ) ) . '">رمزم را فراموش کرده‌ام</a>' . ( ! $org && Org_Signup::open() ? '<p class="join">سازمان شما هنوز پنل ندارد؟ <a href="' . esc_url( Org_Signup::url() ) . '">ثبت سازمان</a></p>' : '' ) . '</main></body></html>';
+		exit;
+	}
+
+	/** Registration form, or the state of a request already sent. @return never */
+	public static function join( array $old, string $err ): void {
+		$uid  = get_current_user_id();
+		$ask  = Org_Signup::of( $uid );
+		$shop = get_bloginfo( 'name' );
+		if ( $uid && Org_Signup::is_staff( $uid ) ) {
+			self::message( null, 'این حساب کارمند فروشگاه است', 'سازمان را از «تخفیف هوشمند ← سازمان‌ها» بسازید، یا برای دیدن فرم با پنجرهٔ ناشناس مرورگر بیایید.', 200, true );
+		}
+		if ( 'pending' === ( $ask['state'] ?? '' ) ) {
+			self::message( null, 'درخواست شما در حال بررسی است', 'درخواست «' . $ask['name'] . '» به ' . $shop . ' رسید. با تأیید آن خبرتان می‌کنیم و پنل در همین نشانی باز می‌شود.', 200, true );
+		}
+		$user = wp_get_current_user();
+		$v    = $old ?: ( $ask ?: array( 'person' => $uid ? trim( $user->first_name . ' ' . $user->last_name ) : '', 'mobile' => $uid ? Customers::user_mobile( $uid ) : '' ) );
+		$v   += array( 'name' => '', 'person' => '', 'mobile' => '', 'email' => '', 'people' => 0, 'note' => '', 'info' => array() );
+		self::head( null, 'ثبت سازمان', 'gate is-join' );
+		echo '<main class="gate__box"><h1>ثبت سازمان</h1><p>با پنل سازمانی اعتبار می‌خرید، آن را بین کارکنان تقسیم می‌کنید و گزارش مصرف و صورت‌حساب می‌گیرید.</p>';
+		if ( '' !== $err ) {
+			echo '<div class="flash is-bad" role="alert">' . self::e( $err ) . '</div>';
+		} elseif ( $ask ) {
+			echo '<div class="flash is-bad" role="status">' . self::e( 'درخواست قبلی پذیرفته نشد.' . ( '' !== $ask['reason'] ? ' دلیل: ' . rtrim( $ask['reason'], '. ' ) . '.' : '' ) . ' می‌توانید اصلاح کنید و دوباره بفرستید.' ) . '</div>';
+		}
+		if ( ! $uid ) {
+			if ( class_exists( '\\SMSWT_Authentication' ) || shortcode_exists( 'smswt_login' ) ) {
+				echo '<a class="btn is-main is-wide" href="' . esc_url( add_query_arg( 'org_panel', 'join', wc_get_page_permalink( 'myaccount' ) ) ) . '">ادامه با کد پیامکی</a><div class="or">یا با ایمیل و رمز عبور</div>';
+			}
+			echo '<p class="join">حساب دارید؟ <a href="' . esc_url( wp_login_url( Org_Signup::url() ) ) . '">وارد شوید</a></p>';
+		}
+		echo '<form method="post" action="' . esc_url( Org_Signup::url() ) . '"><input type="hidden" name="_n" value="' . esc_attr( wp_create_nonce( 'smartdeal_join' ) ) . '"><div class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>'
+			. self::text( 'name', 'نام شرکت یا سازمان', $v['name'], 'required maxlength="150" autocomplete="organization"' )
+			. '<div class="pair">' . self::text( 'person', 'نام و نام خانوادگی شما', $v['person'], 'required maxlength="100" autocomplete="name"' ) . self::text( 'mobile', 'موبایل', $v['mobile'], 'required dir="ltr" inputmode="tel" autocomplete="tel"' ) . '</div>';
+		if ( ! $uid ) {
+			echo '<div class="pair">' . self::text( 'email', 'ایمیل', $v['email'], 'type="email" required dir="ltr" autocomplete="email"' ) . self::text( 'pass', 'رمز عبور (دست‌کم ۸ نویسه)', '', 'type="password" required minlength="8" dir="ltr" autocomplete="new-password"' ) . '</div>';
+		}
+		echo '<div class="pair">' . self::text( 'people', 'تعداد کارکنان (اختیاری)', $v['people'] ? (string) $v['people'] : '', 'dir="ltr" inputmode="numeric"' ) . self::text( 'info[national_id]', 'شناسهٔ ملی (اختیاری)', $v['info']['national_id'] ?? '', 'dir="ltr" inputmode="numeric"' ) . '</div>'
+			. self::text( 'note', 'توضیح (اختیاری)', $v['note'], 'maxlength="300"' )
+			. '<button class="btn is-main is-wide">' . ( 'auto' === Org_Signup::mode() ? 'ساخت پنل سازمان' : 'فرستادن درخواست' ) . '</button></form><a class="quiet" href="' . esc_url( home_url( '/' ) ) . '">' . self::e( $shop ) . '</a></main></body></html>';
 		exit;
 	}
 

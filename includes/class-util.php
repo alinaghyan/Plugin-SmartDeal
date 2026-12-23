@@ -55,6 +55,7 @@ final class Util {
 			'popups_on'       => 1,
 			'wallet_on'       => 0,
 			'orgs_on'         => 0,
+			'org_join'        => 'approve', // off|approve|auto: may organizations register themselves.
 			'gifts_on'        => 0,
 			'gift_sell'       => 1,
 			'gift_amounts'    => '',

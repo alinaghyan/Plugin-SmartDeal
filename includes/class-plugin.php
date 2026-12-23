@@ -47,7 +47,11 @@ final class Plugin {
 			return;
 		}
 		if ( DB::VERSION !== get_option( 'smartdeal_db' ) ) {
+			$from = (string) get_option( 'smartdeal_db' );
 			DB::install();
+			if ( '' !== $from && version_compare( $from, '1.4.1', '<' ) ) {
+				Orgs::repair_periods();
+			}
 			self::roles();
 			Setup::upgraded();
 			update_option( 'smartdeal_flush', 1, false ); // New account pages need fresh rewrite rules.
@@ -65,6 +69,7 @@ final class Plugin {
 		Org_Salary::init();
 		Org_Bills::init();
 		Org_Panel::init();
+		Org_Signup::init();
 		Consent::init();
 		Gifts::init();
 		Gift_Front::init();

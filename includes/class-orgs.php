@@ -237,6 +237,7 @@ final class Orgs {
 	}
 
 	public static function assign( int $user_id, int $org, string $level = 'full' ): void {
+		Org_Signup::forget( $user_id );
 		update_user_meta( $user_id, self::META, $org );
 		update_user_meta( $user_id, self::LEVEL, isset( self::LEVELS[ $level ] ) ? $level : 'full' );
 	}
@@ -351,6 +352,40 @@ final class Orgs {
 		[ $y, $m ] = array_map( 'intval', explode( '-', $period ) );
 		$i         = $y * 12 + $m;
 		return array( Util::parse_date( sprintf( '%04d/%02d/01', $y, $m ) ), Util::parse_date( sprintf( '%04d/%02d/01', intdiv( $i, 12 ), $i % 12 + 1 ) ) );
+	}
+
+	/**
+	 * Up to 1.4.0 a Persian-date plugin made this plugin convert dates twice, so months were saved as «0784-07».
+	 * The distance between the wrong and the right month of the saving day puts every row back.
+	 */
+	public static function repair_periods(): void {
+		global $wpdb;
+		$index = static fn( array $p ): int => $p[0] * 12 + $p[1] - 1;
+		$fix   = static function ( string $period, int $saved ) use ( $index ): string {
+			$real = Jalali::parts( $saved );
+			$i    = $index( array_map( 'intval', explode( '-', $period ) ) ) + $index( $real ) - $index( Jalali::from_gregorian( ...$real ) );
+			return sprintf( '%04d-%02d', intdiv( $i, 12 ), $i % 12 + 1 );
+		};
+		foreach ( array( 'org_dues', 'org_bills' ) as $t ) {
+			foreach ( (array) $wpdb->get_results( 'SELECT id, period, created_at FROM ' . DB::t( $t ) . " WHERE period < '1000'" ) as $r ) { // phpcs:ignore
+				$wpdb->update( DB::t( $t ), array( 'period' => $fix( $r->period, Util::ts( $r->created_at ) ) ), array( 'id' => $r->id ) );
+			}
+		}
+		// Without this, a month that has already been charged would be charged again under its right name.
+		foreach ( (array) $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE 'smartdeal\\_auto\\_%'" ) as $name ) { // phpcs:ignore
+			$s = get_option( $name );
+			if ( is_array( $s ) && preg_match( '/^(smartdeal_auto_\d+_)(0\d{3}-\d{2})$/', $name, $m ) ) {
+				add_option( $m[1] . $fix( $m[2], (int) $s['at'] ), $s, '', false );
+				delete_option( $name );
+			}
+		}
+		foreach ( self::all() as $org ) {
+			$a = (array) ( $org['config']['auto'] ?? array() );
+			if ( '' !== ( $a['from'] ?? '' ) && $a['from'] < '1000' ) {
+				$a['from'] = $fix( $a['from'], time() );
+				self::update( $org['id'], array( 'config' => array( 'auto' => $a ) + $org['config'] ) );
+			}
+		}
 	}
 
 	public static function period_label( string $period ): string {

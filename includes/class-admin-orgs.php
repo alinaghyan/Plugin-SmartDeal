@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.Security.EscapeOutput -- Ui helpers and Util::num/price output is escaped or numeric.
 final class Admin_Orgs {
 	private static function form( string $do, int $org = 0 ): string {
-		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . Ui::hidden( $do ) . '<input type="hidden" name="org" value="' . $org . '">';
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . Ui::hidden( $do ) . ( $org ? '<input type="hidden" name="org" value="' . $org . '">' : '' );
 	}
 
 	public static function render(): void {
@@ -29,8 +29,9 @@ final class Admin_Orgs {
 			return;
 		}
 		$rows = Orgs::all();
-		$ask  = self::requests();
+		$ask  = self::make( $rows ) . self::joins( $rows ) . self::requests();
 		echo '<div class="sd-head"><h2>سازمان‌ها</h2>' . self::form( 'org_new' ) . '<div class="sd-filter"><input type="text" name="name" required maxlength="150" placeholder="نام شرکت یا سازمان" aria-label="نام شرکت یا سازمان"><button class="sd-btn is-main">سازمان جدید</button></div></form></div>' . $ask;
+		self::join_link();
 		if ( ! $rows ) {
 			echo '<div class="sd-empty"><p>هنوز سازمانی نساخته‌اید.</p><p>نام اولین شرکت را بنویسید؛ بعد مدیرش را معرفی و دسترسی‌هایش را مشخص می‌کنید.</p></div>';
 			return;
@@ -42,6 +43,41 @@ final class Admin_Orgs {
 			echo '<tr><td><a class="sd-strong" href="' . esc_url( Admin::url( array( 'tab' => 'orgs', 'org' => $o['id'] ) ) ) . '">' . esc_html( $o['name'] ) . '</a></td><td>' . esc_html( implode( '، ', $m ) ?: '—' ) . '</td><td>' . Util::num( Orgs::count( $o ) ) . '</td><td>' . esc_html( Util::price( Org_Credit::balance( $o['id'] ) ) ) . '</td><td>' . esc_html( Util::price( array_sum( array_column( Org_Credit::people( $o ), 'left' ) ) ) ) . '</td><td>' . esc_html( Util::price( array_sum( array_column( Org_Credit::uses( $o, $from ), 'amount' ) ) ) ) . '</td><td>' . esc_html( Util::price( Org_Bills::unpaid( $o['id'] ) ) ) . '</td><td>' . Ui::badge( 'active' === $o['status'] ? 'active' : 'paused', 'active' === $o['status'] ? 'فعال' : 'متوقف' ) . '</td></tr>';
 		}
 		echo '</tbody></table></div>';
+	}
+
+	/** Turn one customer into a manager; reached from «کاربران». */
+	private static function make( array $orgs ): string {
+		$uid  = absint( Admin::q( 'make' ) );
+		$user = $uid ? get_userdata( $uid ) : false;
+		if ( ! $user || Org_Signup::is_staff( $uid ) || Orgs::of_manager( $uid ) || ! current_user_can( 'promote_users' ) ) {
+			return '';
+		}
+		$options = array( 0 => 'سازمان تازه' ) + array_combine( array_column( $orgs, 'id' ), array_column( $orgs, 'name' ) );
+		return '<section class="sd-card"><h3>' . esc_html( $user->display_name ) . ' مدیر کدام سازمان شود؟</h3>' . self::form( 'org_make' ) . '<input type="hidden" name="user" value="' . $uid . '"><div class="sd-row">' . Ui::field( 'سازمان', Ui::select( 'org', $options, 0 ) ) . Ui::field( 'نام سازمان تازه', Ui::text( 'name', Org_Signup::of( $uid )['name'] ?? '', array( 'maxlength' => 150 ) ), '', 'org=0' ) . Ui::field( 'سطح', Ui::select( 'level', Orgs::LEVELS, 'full' ) ) . '</div><button class="sd-btn is-main">باز کردن پنل</button></form></section><br>';
+	}
+
+	/** Organizations that registered on the site and wait for an answer. */
+	private static function joins( array $orgs ): string {
+		$html = '';
+		foreach ( Org_Signup::waiting() as $uid => $a ) {
+			$same    = Orgs::by_name( $a['name'] );
+			$proven  = Customers::verified_mobile( $uid ) === $a['mobile'];
+			$options = array( 0 => 'سازمان تازه ساخته شود' ) + array_combine( array_map( static fn( $o ) => $o['id'], $orgs ), array_map( static fn( $o ) => 'مدیر «' . $o['name'] . '» شود', $orgs ) );
+			$facts   = array_filter( array( $a['person'], Util::fa( $a['mobile'] ) . ( $proven ? '' : ' (تأیید نشده)' ), get_userdata( $uid )->user_email, $a['people'] ? Util::num( $a['people'] ) . ' نفر' : '', $a['info']['national_id'] ? 'شناسهٔ ملی ' . Util::fa( $a['info']['national_id'] ) : '', Util::date( Util::ts( $a['at'] ), true ) ) );
+			$html   .= '<li><span><b>' . esc_html( $a['name'] ) . '</b><small>' . esc_html( implode( ' · ', $facts ) ) . '</small>' . ( '' !== $a['note'] ? '<small>' . esc_html( $a['note'] ) . '</small>' : '' ) . ( $same ? '<small>سازمانی با همین نام دارید. اگر همان است، از فهرست انتخابش کنید.</small>' : '' ) . '</span><span>' . self::form( 'org_join' ) . '<input type="hidden" name="user" value="' . $uid . '"><div class="sd-filter">' . ( $orgs ? str_replace( '<select ', '<select aria-label="سازمان" ', Ui::select( 'org', $options, 0 ) ) : '' ) . '<button class="sd-btn is-small is-main" name="yes" value="1">تأیید</button></div></form>' . self::form( 'org_join' ) . '<input type="hidden" name="user" value="' . $uid . '"><div class="sd-filter"><input type="text" name="reason" maxlength="200" placeholder="دلیل رد (متقاضی می‌بیند)" aria-label="دلیل رد"><button class="sd-btn is-small is-danger">رد</button></div></form></span></li>';
+		}
+		return '' !== $html ? '<section class="sd-card"><h3>درخواست پنل سازمانی</h3><p class="sd-hint">با تأیید، نقش این حساب «مدیر سازمان» می‌شود و پنلش باز می‌شود.</p><ul class="sd-list">' . $html . '</ul></section><br>' : '';
+	}
+
+	private static function join_link(): void {
+		$set = ' <a href="' . esc_url( Admin::url( array( 'tab' => 'settings' ) ) ) . '">تغییر در تنظیمات</a>';
+		echo '<section class="sd-card"><h3>ثبت سازمان از سایت</h3>';
+		if ( Org_Signup::open() ) {
+			echo Ui::field( Org_Signup::MODES[ Org_Signup::mode() ], Ui::text( '', Org_Signup::url(), array( 'readonly' => 'readonly', 'dir' => 'ltr', 'onclick' => 'this.select()' ) ), 'این نشانی را در منو یا صفحهٔ «خرید سازمانی» بگذارید. دکمهٔ آماده: [smartdeal_org_join]' ) . '<p class="sd-hint">' . $set . '</p>'; // phpcs:ignore
+		} else {
+			echo '<p class="sd-hint">بسته است؛ فقط خودتان سازمان می‌سازید.' . $set . '</p>'; // phpcs:ignore
+		}
+		echo '</section><br>';
 	}
 
 	/** On-account requests waiting for an answer. */
