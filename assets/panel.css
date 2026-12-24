@@ -160,6 +160,10 @@ summary{display:flex;justify-content:space-between;padding:12px 2px;cursor:point
 .log li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;padding:8px 0;border-top:1px solid var(--line)}
 .log li:first-child{border:0}
 
+.is-total td{border-top:2px solid var(--line);font-size:17px}
+del{color:var(--mute)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
 /* gate, report link, paper */
 .gate{display:grid;place-items:center;min-height:100vh;padding:20px;background:linear-gradient(140deg,var(--ac),var(--deep))}
 .gate__box{max-width:410px;margin:0;padding:34px 30px;border-radius:20px;background:#fff;text-align:center}

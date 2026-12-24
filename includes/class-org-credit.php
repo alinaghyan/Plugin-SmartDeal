@@ -314,6 +314,43 @@ final class Org_Credit {
 		return $batch;
 	}
 
+	/**
+	 * Undivided credit → one account's wallet, only to pay something at once. @return true|\WP_Error
+	 */
+	public static function spend( array $org, float $amount, int $uid, string $note ) {
+		if ( ! Wallet::own() ) {
+			return new \WP_Error( 'org', 'کیف پول این فروشگاه در حال حاضر برای اعتبار سازمانی آماده نیست.' );
+		}
+		$free = null;
+		$key  = self::locked(
+			$org['id'],
+			static function () use ( $org, $amount, $note, &$free ): string {
+				$free = self::balance( $org['id'] );
+				$key  = 'spend-' . wp_generate_password( 16, false );
+				return $free + 0.01 >= $amount && self::add( $org['id'], -$amount, 'give', $key, array( 'note' => $note ) ) ? $key : '';
+			}
+		);
+		if ( ! $key ) {
+			return new \WP_Error( 'org', null === $free ? 'دوباره امتحان کنید.' : 'اعتبار سازمان کافی نیست؛ ' . Util::price( $amount - max( 0, $free ) ) . ' کم دارید. اول اعتبار بخرید یا آنلاین بپردازید.' );
+		}
+		$moved = Wallet_Batch::org_single(
+			$org,
+			$uid,
+			$amount,
+			$note,
+			static function ( int $batch ) use ( $key ): void {
+				global $wpdb;
+				$wpdb->update( DB::t( 'org_credit' ), array( 'batch_id' => $batch ), array( 'dedupe' => $key ) );
+			}
+		);
+		return $moved + 0.01 >= $amount ? true : new \WP_Error( 'org', 'اعتبار جابه‌جا نشد. دوباره امتحان کنید.' );
+	}
+
+	/** The way back; on_batch() returns it to the pool. */
+	public static function unspend( array $org, float $amount, int $uid, string $note ): void {
+		Wallet_Batch::org_single( $org, $uid, -$amount, $note );
+	}
+
 	/** Reason why this division breaks a limit, or ''. */
 	private static function over_limits( array $org, array $rows ): string {
 		$cap   = Orgs::limit( $org, 'person' );

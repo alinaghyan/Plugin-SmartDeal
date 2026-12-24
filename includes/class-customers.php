@@ -206,6 +206,9 @@ final class Customers {
 		foreach ( $guests as $guest ) {
 			$wpdb->update( DB::t( 'orders' ), array( 'customer_id' => $id ), array( 'customer_id' => $guest ) );
 			$wpdb->update( DB::t( 'order_items' ), array( 'customer_id' => $id ), array( 'customer_id' => $guest ) );
+			if ( $wpdb->get_var( $wpdb->prepare( "SELECT blocked FROM $t WHERE id = %d", $guest ) ) ) {
+				$wpdb->update( $t, array( 'blocked' => 1 ), array( 'id' => $id ) );
+			}
 			$wpdb->delete( $t, array( 'id' => $guest ) );
 		}
 		if ( $guests ) {
@@ -221,12 +224,15 @@ final class Customers {
 	public static function on_order( $order_id ): void {
 		$order = wc_get_order( $order_id );
 		if ( $order instanceof \WC_Order && 'shop_order' === $order->get_type() ) {
-			self::sync_order( $order );
+			self::sync_order( $order, true );
 			Coupons::record_order( $order );
+			if ( $order->has_status( wc_get_is_paid_statuses() ) ) {
+				Abuse::check( $order );
+			}
 		}
 	}
 
-	public static function sync_order( \WC_Order $order ): void {
+	public static function sync_order( \WC_Order $order, bool $live = false ): void {
 		global $wpdb;
 		if ( Orgs::is_money_order( $order ) || ! $order->has_status( wc_get_is_paid_statuses() ) ) {
 			self::forget_order( $order->get_id() );
@@ -254,11 +260,11 @@ final class Customers {
 		$paid  = $order->get_date_paid() ?: $order->get_date_created();
 		$total = max( 0, Wallet::gross( $order ) - (float) $order->get_total_refunded() );
 		$old   = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT customer_id FROM ' . DB::t( 'orders' ) . ' WHERE order_id = %d', $order->get_id() ) ); // phpcs:ignore
-		$wpdb->replace( DB::t( 'orders' ), array( 'order_id' => $order->get_id(), 'customer_id' => $id, 'total' => $total, 'paid_at' => Util::gmt( $paid ? $paid->getTimestamp() : time() ) ) );
+		$wpdb->replace( DB::t( 'orders' ), array( 'order_id' => $order->get_id(), 'customer_id' => $id, 'total' => $total, 'profit' => Shield::profit( $order, $live ), 'paid_at' => Util::gmt( $paid ? $paid->getTimestamp() : time() ) ) + Abuse::traces( $order ) );
 		$wpdb->delete( DB::t( 'order_items' ), array( 'order_id' => $order->get_id() ) );
 		foreach ( $order->get_items() as $item ) {
 			if ( $item instanceof \WC_Order_Item_Product && $item->get_product_id() ) {
-				$wpdb->insert( DB::t( 'order_items' ), array( 'order_id' => $order->get_id(), 'customer_id' => $id, 'product_id' => $item->get_product_id(), 'variation_id' => $item->get_variation_id() ) );
+				$wpdb->insert( DB::t( 'order_items' ), array( 'order_id' => $order->get_id(), 'customer_id' => $id, 'product_id' => $item->get_product_id(), 'variation_id' => $item->get_variation_id(), 'qty' => $item->get_quantity() ) );
 			}
 		}
 		if ( $old && $old !== $id ) {

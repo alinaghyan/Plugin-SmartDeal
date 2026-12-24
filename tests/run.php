@@ -5,7 +5,7 @@
  * It creates users, products and orders. Never run it on a live shop.
  */
 
-use SmartDeal\{Account, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
+use SmartDeal\{Account, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Quotes, Shield, Lift, Rewards, Refill, Abuse, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
 
 if ( 'local' !== wp_get_environment_type() && ! defined( 'SMARTDEAL_TEST' ) ) {
 	exit( "Set WP_ENVIRONMENT_TYPE=local first.\n" );
@@ -28,6 +28,10 @@ foreach ( DB::TABLES as $t ) {
 }
 update_option( 'woocommerce_default_country', 'IR:ESF' );
 delete_option( Util::OPTION );
+Util::save_settings( Util::defaults() ); // The cached copy of this request too.
+foreach ( array( array( 'woocommerce_coupon_is_valid', 'watch', 999 ), array( 'woocommerce_coupon_get_discount_amount', 'cap', 90 ) ) as $h ) {
+	remove_filter( $h[0], array( Shield::class, $h[1] ), $h[2] );
+}
 delete_metadata( 'user', 0, 'otino_national_code', '', true ); // Left by an earlier run.
 delete_metadata( 'user', 0, '_smswt_login_mobile', '', true );
 delete_metadata( 'user', 0, 'malidev_mobile', '', true );
@@ -1185,6 +1189,368 @@ Orgs::assign( $jd, $jo );
 ok( null === Org_Signup::of( $jd ), 'made a manager by hand: the request is gone' );
 wp_set_current_user( 0 );
 Util::save_settings( array( 'orgs_on' => 0, 'wallet_on' => 0 ) );
+
+/* ---- 1.6: profit shield ---- */
+Util::save_settings( array( 'orgs_on' => 1, 'wallet_on' => 1, 'wallet_engine' => 'own', 'shield' => 'block', 'shield_margin' => 0, 'shield_basis' => 'max' ) );
+Shield::init();
+$u16  = static fn( string $m ): int => user( array( '_smswt_login_mobile' => $m, 'billing_phone' => $m ) );
+$cost = static function ( int $p, $v ) { update_post_meta( $p, '_mda_purchase_price', (string) $v ); Shield::forget(); };
+$pa   = product( 100000 );
+$pb   = product( 200000 );
+$pc   = product( 50000 );
+$cost( $pa, 90000 );
+$cost( $pb, 100000 );
+$c1 = shared( array( 'type' => 'percent', 'amount' => 20, 'stackable' => 1 ) );
+$c2 = shared( array( 'type' => 'percent', 'amount' => 30, 'stackable' => 1 ) );
+$cd = static fn( array $c ) => get_the_title( $c['coupon_id'] );
+$near = static fn( float $a, float $b, float $e = 2 ) => abs( $a - $b ) <= $e;
+wp_set_current_user( 0 );
+ok( $near( 10000, $d = cart( array( $pa => 1 ), array( $cd( $c1 ) ) ) ), 'percent stops at the cost', $d );
+ok( $near( 50000, $d = cart( array( $pa => 1, $pb => 1 ), array( $cd( $c1 ) ) ) ), 'other goods keep their full discount', $d );
+ok( $near( 110000, $d = cart( array( $pa => 1, $pb => 1 ), array( $cd( $c1 ), $cd( $c2 ) ) ) ), 'two codes together never pass the cost', $d );
+ok( $near( 25000, $d = cart( array( $pc => 1 ), array( $cd( $c1 ), $cd( $c2 ) ) ) ), 'unknown cost is left alone', $d );
+ok( $near( 30000, $d = cart( array( $pa => 3 ), array( $cd( $c2 ) ) ) ), 'per piece', $d );
+$c3 = shared( array( 'type' => 'fixed', 'amount' => 60000 ) );
+ok( $near( 60000, $d = cart( array( $pa => 1, $pb => 1 ), array( $cd( $c3 ) ) ) ), 'fixed amount moves to goods that can carry it', $d );
+ok( $near( 10000, $d = cart( array( $pa => 1 ), array( $cd( $c3 ) ) ) ), 'fixed amount capped when nothing else can', $d );
+$c4 = shared( array( 'type' => 'fixed', 'amount' => 60000 ), array( 'products' => array( $pa, $pb ) ) );
+ok( $near( 60000, $d = cart( array( $pa => 1, $pb => 1, $pc => 1 ), array( $cd( $c4 ) ) ) ), 'scoped fixed amount too', $d );
+ok( $near( 10000, $d = cart( array( $pa => 1, $pc => 1 ), array( $cd( $c4 ) ) ) ), 'scoped and capped', $d );
+$c5 = shared( array( 'type' => 'fixed_product', 'amount' => 30000 ) );
+ok( $near( 40000, $d = cart( array( $pa => 1, $pb => 1 ), array( $cd( $c5 ) ) ) ), 'amount per product', $d );
+$c6 = shared( array( 'type' => 'percent', 'amount' => 50, 'below_cost' => 1 ) );
+ok( $near( 50000, $d = cart( array( $pa => 1 ), array( $cd( $c6 ) ) ) ), 'a sale at a loss on purpose', $d );
+$wc = new WC_Coupon();
+$wc->set_props( array( 'code' => 'plain' . wp_rand(), 'discount_type' => 'percent', 'amount' => 40 ) );
+$wc->save();
+ok( $near( 10000, $d = cart( array( $pa => 1 ), array( $wc->get_code() ) ) ), 'plain WooCommerce codes too', $d );
+Util::save_settings( array( 'shield_margin' => 5 ) );
+ok( $near( 5500, $d = cart( array( $pa => 1 ), array( $cd( $c1 ) ) ) ), 'with a margin', $d );
+$cost( $pa, 120000 );
+ok( $near( 0, $d = cart( array( $pa => 1 ), array( $cd( $c1 ) ) ) ), 'already below cost: no discount', $d );
+$cost( $pa, 90000 );
+$cu  = $u16( '09127770001' );
+$cc  = camp( 'once', array( 'coupon' => array( 'type' => 'credit', 'amount' => 80000, 'keep' => 0 ), 'sms' => $sms ) );
+$cr  = Runner::issue( $cc, Customers::person( $cu ), 'x', array( 'contactless' => true ) )['issue'];
+wp_set_current_user( $cu );
+ok( $near( 80000, $d = cart( array( $pa => 1 ), array( $cr['code'] ) ) ), 'bought credit is money, not a discount', $d );
+wp_set_current_user( 0 );
+Util::save_settings( array( 'shield_margin' => 0 ) );
+$sc = Shield::scan( Campaigns::get( $c5['id'] ), 500 );
+$sn = array_column( $sc['rows'], 'id' );
+ok( in_array( $pa, $sn, true ) && ! in_array( $pb, $sn, true ) && false !== strpos( Shield::words( Campaigns::get( $c5['id'] ) ), 'زیر قیمت خرید' ), 'the campaign form warns', $sc );
+$cx = Campaigns::get( $c5['id'] );
+$cx['config']['rules']['products'] = array( $pb );
+ok( 0 === Shield::scan( $cx )['n'], 'only goods the campaign covers' );
+$cy = Campaigns::get( $c1['id'] );
+$cy['config']['coupon']['amount'] = 8;
+$cy['config']['coupon']['stackable'] = 0;
+ok( 0 === count( array_intersect( array( $pa ), array_column( Shield::scan( $cy, 500 )['rows'], 'id' ) ) ), '8 percent alone is fine' );
+$cy['config']['coupon']['stackable'] = 1;
+Campaigns::save( $c2['id'], 'auto', 'public', Campaigns::merge( Campaigns::get( $c2['id'] )['config'], array( 'coupon' => array( 'amount' => 5, 'auto' => 1 ) ) ) );
+Campaigns::set_status( $c2['id'], 'active' );
+ok( in_array( $pa, array_column( Shield::scan( $cy, 500 )['rows'], 'id' ), true ), 'but not together with another one' );
+$po = order( $cu, '09127770001', array( $pa => 2, $pb => 1 ) );
+ok( 120000.0 === (float) $wpdb->get_var( 'SELECT profit FROM ' . DB::t( 'orders' ) . ' WHERE order_id=' . $po->get_id() ), 'profit of an order' );
+$cost( $pa, 10 );
+Customers::sync_order( wc_get_order( $po->get_id() ) );
+ok( 120000.0 === (float) $wpdb->get_var( 'SELECT profit FROM ' . DB::t( 'orders' ) . ' WHERE order_id=' . $po->get_id() ), 'cost of that day stays' );
+$cost( $pa, 90000 );
+$po = order( $cu, '09127770001', array( $pc => 1 ) );
+ok( null === $wpdb->get_var( 'SELECT profit FROM ' . DB::t( 'orders' ) . ' WHERE order_id=' . $po->get_id() ), 'unknown cost, unknown profit' );
+array_map( 'stop', array( $c1, $c2, $c3, $c4, $c5, $c6, $cc ) );
+Util::save_settings( array( 'shield' => 'warn' ) );
+foreach ( array( array( 'woocommerce_coupon_is_valid', 'watch', 999 ), array( 'woocommerce_coupon_get_discount_amount', 'cap', 90 ) ) as $h ) {
+	remove_filter( $h[0], array( Shield::class, $h[1] ), $h[2] );
+}
+
+/* ---- control group ---- */
+$lc = camp( 'once', array( 'coupon' => array( 'holdout' => 30, 'valid_days' => 7 ), 'sms' => $sms ) );
+$st = array( 'new' => 0, 'control' => 0 );
+for ( $i = 0; $i < 200; $i++ ) {
+	$r = Runner::issue( $lc, array( 'mobile' => sprintf( '0935%07d', $i ) ), 'r1' );
+	++$st[ $r['state'] ];
+}
+ok( $st['control'] > 35 && $st['control'] < 85 && 200 === array_sum( $st ), 'about 30 percent held back', $st );
+ok( 0 === (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'issues' ) . " WHERE campaign_id={$lc['id']} AND status='control' AND (code<>'' OR coupon_id>0)" ) && $st['new'] === (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'messages' ) . " WHERE campaign_id={$lc['id']}" ), 'no code and no message for them' );
+ok( $st['new'] === (int) Reports::people_sum( $lc['id'] )['people'] && $st['new'] === (int) Reports::campaigns()[ $lc['id'] ]['codes'], 'reports count only real codes' );
+ok( 'exists' === Runner::issue( $lc, array( 'mobile' => '09350000001' ), 'r1' )['state'] && Lift::control( $lc, 'm09350000001' ) === Lift::control( $lc, 'm09350000001' ), 'the draw never changes' );
+$wpdb->query( 'UPDATE ' . DB::t( 'issues' ) . " SET created_at='" . Util::now( -5 * DAY_IN_SECONDS ) . "' WHERE campaign_id=" . $lc['id'] );
+$n1 = 0;
+$n0 = 0;
+foreach ( issues( $lc['id'] ) as $r ) { // Half of the treated buy, one in ten of the others.
+	$ctl = 'control' === $r['status'];
+	$buy = $ctl ? 0 === ++$n0 % 10 : 0 === ++$n1 % 2;
+	if ( $buy ) {
+		$wpdb->insert( DB::t( 'customers' ), array( 'mobile' => $r['mobile'] ) );
+		$wpdb->insert( DB::t( 'orders' ), array( 'order_id' => 900000 + (int) $r['id'], 'customer_id' => $wpdb->insert_id, 'total' => $ctl ? 100000 : 80000, 'profit' => $ctl ? 40000 : 20000, 'paid_at' => Util::now( -2 * DAY_IN_SECONDS ) ) );
+	}
+}
+$l  = Lift::compare( $lc );
+$ex = ( floor( $n1 / 2 ) * 80000 / $n1 - floor( $n0 / 10 ) * 100000 / $n0 ) * $n1;
+$pr = ( floor( $n1 / 2 ) * 20000 / $n1 - floor( $n0 / 10 ) * 40000 / $n0 ) * $n1;
+ok( $l && $near( $ex, $l['extra'] ) && $near( $pr, $l['profit'] ) && $l['sure'] && ! $l['small'], 'extra sales and extra profit', $l );
+ok( false !== strpos( Lift::words( $l ), 'واقعاً فروش اضافه' ), 'in words' );
+$ls = camp( 'once', array( 'coupon' => array( 'holdout' => 50 ), 'sms' => $sms ) );
+for ( $i = 0; $i < 12; $i++ ) {
+	Runner::issue( $ls, array( 'mobile' => sprintf( '0936%07d', $i ) ), 'r1' );
+}
+$l = Lift::compare( $ls );
+ok( $l && $l['small'] && ! $l['sure'], 'too few people: no verdict', $l );
+stop( $lc );
+stop( $ls );
+
+/* ---- cashback and club ---- */
+Util::save_settings( array( 'cb_on' => 1, 'cb_rows' => '[[100000,"percent",5,0],[500000,"percent",10,60000]]', 'cb_delay' => 0, 'cb_wallet' => 0, 'cb_coupon' => 1, 'club_on' => 0 ) );
+[ $j1, $j2 ] = Rewards::clean( array( 'cb_from' => array( '۵۰۰,۰۰۰', '100000', '' ), 'cb_kind' => array( 'percent', 'evil', 'fixed' ), 'cb_value' => array( '۱۰', '5', '' ), 'cb_max' => array( '60000', '', '' ), 'club_name' => array( 'طلایی', '', 'برنزی' ), 'club_from' => array( '3000000', '1', '0' ), 'club_percent' => array( '900', '1', '1' ) ) );
+ok( array( array( 100000, 'percent', 5, 0 ), array( 500000, 'percent', 10, 60000 ) ) == json_decode( $j1, true ) && array( array( 'برنزی', 0, 1 ), array( 'طلایی', 3000000, 100 ) ) == json_decode( $j2, true ), 'form rows are cleaned and sorted', array( $j1, $j2 ) );
+$bal = static fn( int $u ): float => Wallet::balance( Wallet::holder( $u ) );
+$ra  = $u16( '09127770002' );
+$ev  = array();
+add_action( 'smartdeal_wallet_batch', static function ( $b ) use ( &$ev ) { $ev[] = $b; } );
+$o1 = order( $ra, '09127770002', array( $pc => 1 ) );
+ok( 0.0 === $bal( $ra ) && null === Rewards::row_of( $o1->get_id() ), 'below the first step: nothing' );
+$o1 = order( $ra, '09127770002', array( $pa => 2 ), '', 'processing' );
+$r1 = Rewards::row_of( $o1->get_id() );
+ok( 10000.0 === (float) $r1['amount'] && 'wait' === $r1['status'] && null === $r1['due_at'] && 0.0 === $bal( $ra ), 'promised, not paid before completion', $r1 );
+$o1->update_status( 'completed' );
+ok( 10000.0 === $bal( $ra ) && 'paid' === Rewards::row_of( $o1->get_id() )['status'] && 'reward' === end( $ev )['source'] && 10000.0 === end( $ev )['amount'], 'paid on completion, and accounting hears it', array( $bal( $ra ), Rewards::row_of( $o1->get_id() ) ) );
+Rewards::on_order( $o1->get_id() );
+Rewards::pay_due();
+ok( 10000.0 === $bal( $ra ), 'only once' );
+$o2 = order( $ra, '09127770002', array( $pb => 5 ) );
+ok( 70000.0 === $bal( $ra ), 'higher step with its cap', $bal( $ra ) );
+$it = array_values( $o1->get_items() )[0];
+wc_create_refund( array( 'order_id' => $o1->get_id(), 'amount' => 100000, 'line_items' => array( $it->get_id() => array( 'qty' => 1, 'refund_total' => 100000 ) ) ) );
+ok( 65000.0 === $bal( $ra ), 'half refunded, half of its reward returns', $bal( $ra ) );
+wc_get_order( $o2->get_id() )->update_status( 'cancelled' );
+ok( 5000.0 === $bal( $ra ) && 'void' === Rewards::row_of( $o2->get_id() )['status'], 'cancelled order takes its reward back', $bal( $ra ) );
+wc_get_order( $o2->get_id() )->update_status( 'completed' );
+ok( 65000.0 === $bal( $ra ), 'completed again: paid again, once', $bal( $ra ) );
+Wallet_Batch::single( $ra, '', -60000, 'spent-test', 'x', false );
+wc_get_order( $o2->get_id() )->update_status( 'refunded' );
+ok( 0.0 === $bal( $ra ), 'never below zero when already spent', $bal( $ra ) );
+Util::save_settings( array( 'cb_delay' => 3 ) );
+$o3 = order( $ra, '09127770002', array( $pa => 2 ) );
+ok( 0.0 === $bal( $ra ) && Util::ts( Rewards::row_of( $o3->get_id() )['due_at'] ) > time() + 2 * DAY_IN_SECONDS, 'waits for the return period' );
+$wpdb->query( 'UPDATE ' . DB::t( 'rewards' ) . " SET due_at='2020-01-01' WHERE order_id=" . $o3->get_id() );
+Rewards::pay_due();
+ok( 10000.0 === $bal( $ra ), 'then arrives' );
+Util::save_settings( array( 'cb_delay' => 0 ) );
+// Wallet money earns nothing: 200000 of goods, 10000 from the wallet.
+$o4 = wc_create_order( array( 'customer_id' => $ra ) );
+$o4->add_product( wc_get_product( $pb ), 1 );
+$fe = new WC_Order_Item_Fee();
+$fe->set_props( array( 'name' => 'w', 'amount' => -10000, 'total' => -10000, 'tax_status' => 'none' ) );
+$fe->update_meta_data( Wallet::META, 1 );
+$o4->add_item( $fe );
+$o4->calculate_totals( false );
+$o4->save();
+$x4 = Rewards::of_order( wc_get_order( $o4->get_id() ) );
+ok( 9500.0 === $x4['amount'], 'the wallet part does not earn again', $x4 );
+$gm = '09127770003';
+$o5 = order( 0, $gm, array( $pa => 2 ) );
+ok( 10000.0 === Wallet::balance( 'm' . $gm ), 'a guest finds it after proving the number' );
+$cat = wp_insert_term( 'x' . wp_rand(), 'product_cat' )['term_id'];
+$pd  = product( 300000, array( 'cats' => array( $cat ) ) );
+Util::save_settings( array( 'club_on' => 1, 'cb_on' => 0, 'club_months' => 12, 'club_rows' => '[["برنزی",0,1],["نقره‌ای",500000,3],["طلایی",1300000,6]]' ) );
+Rewards::forget();
+$rb = $u16( '09127770004' );
+Customers::sync_user( $rb );
+order( $rb, '09127770004', array( $pb => 2 ) );
+Rewards::forget();
+$lv = Rewards::level( $rb );
+ok( 'برنزی' === $lv['name'] && 100000.0 === $lv['next']['left'] && 'نقره‌ای' === $lv['next']['name'] && 4000.0 === $bal( $rb ), 'level, and what is left to the next', $lv );
+order( $rb, '09127770004', array( $pb => 5 ) );
+Rewards::forget();
+ok( 14000.0 === $bal( $rb ) && 'طلایی' === Rewards::level( $rb )['name'] && null === Rewards::level( $rb )['next'], 'this order still earns by the old level', array( $bal( $rb ), Rewards::level( $rb ) ) );
+order( $rb, '09127770004', array( $pa => 1 ) );
+ok( 20000.0 === $bal( $rb ), 'the next one by the new level', $bal( $rb ) );
+$wpdb->query( 'UPDATE ' . DB::t( 'orders' ) . " SET paid_at='2020-01-01' WHERE customer_id=" . Customers::find( $rb )['id'] );
+Rewards::forget();
+ok( 'برنزی' === Rewards::level( $rb )['name'], 'old purchases drop out' );
+Util::save_settings( array( 'cb_on' => 1, 'club_mode' => 'max' ) );
+$mx = Rewards::worth( 200000, 200000, array( 'percent' => 3, 'name' => 'n' ) );
+Util::save_settings( array( 'club_mode' => 'sum' ) );
+$sm = Rewards::worth( 200000, 200000, array( 'percent' => 3, 'name' => 'n' ) );
+ok( 10000.0 === $mx['amount'] && 16000.0 === $sm['amount'] && 'کش‌بک و سطح n' === $sm['why'], 'larger one, or both', array( $mx, $sm ) );
+wp_set_current_user( $rb );
+Util::save_settings( array( 'club_mode' => 'max', 'cb_wallet' => 1 ) );
+cart( array( $pa => 1 ) );
+$tx = Rewards::sentence();
+ok( false !== strpos( $tx, Util::price( 5000 ) ) && false !== strpos( $tx, Util::price( 400000 ) . ' دیگر' ), 'the cart says it', $tx );
+Util::save_settings( array( 'cb_on' => 0, 'club_on' => 0, 'cb_wallet' => 0 ) );
+wp_set_current_user( 0 );
+
+/* ---- buying again ---- */
+$rf = camp( 'refill', array( 'trig' => array( 'days_before' => 3, 'cooldown' => 7 ), 'coupon' => array( 'mode' => 'none' ), 'sms' => array( 'on' => 1, 'text' => '{product_name} {product_link}' ) ) );
+Util::save_settings( array( 'refill_cats' => wp_json_encode( array( array( $cat, 30 ) ) ) ) );
+update_post_meta( $pa, Refill::META, 20 );
+ok( 20 === Refill::days( $pa ) && 30 === Refill::days( $pd ) && 0 === Refill::days( $pb ), 'days by product, then category' );
+$ago = static fn( int $d ): string => gmdate( 'Y-m-d H:i:s', time() - $d * DAY_IN_SECONDS );
+$f1  = $u16( '09127770011' );
+$f2  = $u16( '09127770012' );
+$f3  = $u16( '09127770013' );
+order( $f1, '09127770011', array( $pa => 1 ), $ago( 18 ) );  // Runs out in 2 days.
+order( $f2, '09127770012', array( $pa => 2 ), $ago( 18 ) );  // Two pieces: 40 days.
+order( $f3, '09127770013', array( $pa => 1, $pd => 1 ), $ago( 18 ) );
+order( $f3, '09127770013', array( $pa => 1 ), $ago( 5 ) );   // Bought again already.
+Refill::run( $rf );
+$is = issues( $rf['id'] );
+ok( array( '09127770011' ) === array_column( $is, 'mobile' ) && 'refill:' . $pa === $is[0]['context'], 'only who really needs it', array_column( $is, 'mobile' ) );
+Refill::run( $rf );
+ok( 1 === count( issues( $rf['id'] ) ), 'not twice' );
+$vv = Messages::values( $rf, $is[0], '09127770011' );
+ok( '' !== $vv['product_name'] && false !== strpos( $vv['product_link'], 'http' ) && Campaigns::next_run( $rf, time() ) > time(), 'names the product, runs daily', $vv );
+stop( $rf );
+
+/* ---- several accounts, one person ---- */
+Util::save_settings( array( 'abuse_on' => 1, 'abuse_min' => 3, 'abuse_hold' => 1 ) );
+$wl = camp( 'welcome', array( 'coupon' => array( 'type' => 'percent', 'amount' => 10 ), 'rules' => array( 'first_order' => 1 ), 'sms' => $sms ) );
+$ab = static function ( string $m, string $post, string $addr, string $dev = '' ) use ( $wl, $pb, $u16 ) {
+	$u = $u16( $m );
+	$i = Runner::issue( $wl, Customers::person( $u ), 'once' )['issue'];
+	$o = wc_create_order( array( 'customer_id' => $u ) );
+	$o->add_product( wc_get_product( $pb ), 1 );
+	$o->set_billing_phone( $m );
+	$o->set_billing_postcode( $post );
+	$o->set_billing_address_1( $addr );
+	$o->set_billing_city( 'اصفهان' );
+	if ( $dev ) {
+		$o->update_meta_data( '_smartdeal_dev', $dev );
+	}
+	$o->calculate_totals();
+	$o->apply_coupon( $i['code'] );
+	$o->save();
+	$o->update_status( 'completed' );
+	return $o;
+};
+$ab( '09127770021', '8174673441', 'خیابان هزار جریب، پلاک ۱۲' );
+$ab( '09127770022', '۸۱۷۴۶-۷۳۴۴۱', 'هزارجریب کوچه ۴ پلاک ۱۲ واحد ۲' );
+ok( 0 === Abuse::count(), 'two accounts are not suspicious yet' );
+$ab( '09127770023', '8174673441', 'جای دیگر' );
+$fl = Abuse::all( true );
+ok( 1 === count( $fl ) && 'post' === $fl[0]['kind'] && 3 === count( $fl[0]['data']['people'] ), 'one postcode, three first purchases', $fl );
+$ab( '09127770024', '1111111111', 'خ هزار جریب، کوچه 4، پلاک 12، واحد 2' );
+ok( 1 === Abuse::count(), 'a filler postcode counts for nothing' );
+Abuse::decide( (int) $fl[0]['id'], 'blocked' );
+$bu = Wallet::owner( '09127770021' );
+wp_set_current_user( $bu );
+$bc = shared( array( 'type' => 'percent', 'amount' => 10 ) );
+ok( Abuse::blocked( Customers::person( $bu ) ) && 0.0 === cart( array( $pb => 1 ), array( $cd( $bc ) ) ) && 'blocked' === Runner::issue( $wl, Customers::person( $bu ), 'again' )['state'], 'blocked: no codes' );
+Abuse::decide( (int) $fl[0]['id'], 'ok' );
+ok( ! Abuse::blocked( Customers::person( $bu ) ) && 20000.0 === cart( array( $pb => 1 ), array( $cd( $bc ) ) ), 'and open again' );
+wp_set_current_user( 0 );
+$ab( '09127770025', '8174673441', 'باز هم' );
+ok( 1 === Abuse::count(), 'a new account opens the closed case again' );
+$rw  = camp( 'referral_reward', array( 'coupon' => array( 'type' => 'fixed', 'amount' => 50000 ), 'sms' => $sms ) );
+$ref = $u16( '09127770031' );
+$dv  = strtolower( wp_generate_password( 24, false ) );
+$oo  = order( $ref, '09127770031', array( $pc => 1 ), '', 'pending' );
+$oo->update_meta_data( '_smartdeal_dev', $dv );
+$oo->save();
+$oo->update_status( 'completed' );
+$fo = order( $u16( '09127770032' ), '09127770032', array( $pb => 1 ), '', 'pending' );
+$fo->update_meta_data( '_smartdeal_dev', $dv );
+$fo->update_meta_data( Referrals::ORDER, $ref );
+$fo->save();
+$fo->update_status( 'completed' );
+$rl = array_values( array_filter( Abuse::all( true ), static fn( $f ) => 'refer' === $f['kind'] ) );
+ok( 1 === count( $rl ) && 'dev' === $rl[0]['data']['sign'] && ! issues( $rw['id'] ), 'own second account: the reward waits', $rl );
+Abuse::decide( (int) $rl[0]['id'], 'ok' );
+ok( 1 === count( issues( $rw['id'] ) ), 'and is given when the shop says fine' );
+$ho = order( $u16( '09127770033' ), '09127770033', array( $pb => 1 ), '', 'pending' );
+$ho->update_meta_data( Referrals::ORDER, $ref );
+$ho->save();
+$ho->update_status( 'completed' );
+ok( 2 === count( issues( $rw['id'] ) ), 'an honest friend is rewarded at once' );
+array_map( 'stop', array( $wl, $bc, $rw ) );
+
+/* ---- organization quotes ---- */
+$qo  = Orgs::create( 'سازمان پیش‌فاکتور' );
+$org = Orgs::get( $qo );
+ok( ! empty( $org['config']['perms']['quote'] ), 'new organizations may ask for quotes' );
+$qm = $u16( '09127770041' );
+( new WP_User( $qm ) )->set_role( Orgs::ROLE );
+Orgs::assign( $qm, $qo );
+$qe = $u16( '09127770042' );
+Lists::import_rows( $org['list_id'], array( array( '09127770042', 'کارمند', 'یک', '', '' ) ), 'auto', false, array( 'mobile', 'name', 'last_name', 'dept', 'code' ) );
+$auto = shared( array( 'type' => 'percent', 'amount' => 10, 'auto' => 1, 'stackable' => 1 ) );
+$pers = shared( array( 'type' => 'percent', 'amount' => 20, 'stackable' => 1 ) );
+wp_set_current_user( $qm );
+cart( array( $pb => 2 ), array( $cd( $pers ) ) );
+$q1 = Org_Quotes::get( Org_Quotes::create( $org, $qm ) );
+ok( 'open' === $q1['status'] && 360000.0 === $q1['total'] && in_array( wc_format_coupon_code( $cd( $pers ) ), WC()->cart->get_applied_coupons(), true ), 'automatic discount counts, a personal code does not, the cart is untouched', array( $q1['total'], $q1['status'], WC()->cart->get_applied_coupons() ) );
+ok( '' !== $q1['doc_id'] && 'PQ-' . $q1['id'] !== $q1['number'] && false !== strpos( Org_Quotes::studio_html( $q1 ), '<' ), 'numbered proforma of the invoice plugin', $q1['number'] );
+wc_get_product( $pb )->set_regular_price( '250000' );
+$e = Org_Quotes::pay_credit( $org, $q1, $qm );
+ok( is_wp_error( $e ) && 'open' === Org_Quotes::get( $q1['id'] )['status'], 'no credit: nothing happens', is_wp_error( $e ) ? $e->get_error_message() : $e );
+Org_Credit::by_shop( $org, 'cash', 1000000, '' );
+$q1 = Org_Quotes::get( $q1['id'] );
+$pp = wc_get_product( $pb );
+$pp->set_regular_price( '250000' );
+$pp->save();
+$e  = Org_Quotes::pay_credit( $org, $q1, $qm );
+$q1 = Org_Quotes::get( $q1['id'] );
+$qx = wc_get_order( $q1['order_id'] );
+ok( true === $e && 'paid' === $q1['status'] && $qx->has_status( 'processing' ) && 0.0 === (float) $qx->get_total() && 360000.0 === Wallet::gross( $qx ) && 640000.0 === Org_Credit::balance( $qo ) && 0.0 === $bal( $qm ), 'paid from the pool at the promised price', array( $e, $q1['status'], $qx->get_status(), $qx->get_total(), Org_Credit::balance( $qo ), $bal( $qm ) ) );
+ok( is_wp_error( Org_Quotes::pay_credit( $org, $q1, $qm ) ) && 640000.0 === Org_Credit::balance( $qo ), 'not twice' );
+Org_Credit::forget();
+$dr = Org_Bills::draft( Orgs::get( $qo ), Orgs::period() );
+ok( 360000.0 === $dr['used'] && 1 === count( $dr['people'] ) && 'مدیر سازمان' === reset( $dr['people'] )['dept'], 'the month shows it on the manager', $dr['people'] );
+$qx->update_status( 'cancelled' );
+ok( 1000000.0 === Org_Credit::balance( $qo ) && 0.0 === $bal( $qm ) && 'open' === Org_Quotes::get( $q1['id'] )['status'], 'cancelled: credit goes back to the organization, not to the person', array( Org_Credit::balance( $qo ), $bal( $qm ) ) );
+$ur = Org_Quotes::pay_online( $org, Org_Quotes::get( $q1['id'] ), $qm );
+$q1 = Org_Quotes::get( $q1['id'] );
+ok( is_string( $ur ) && 360000.0 === (float) wc_get_order( $q1['order_id'] )->get_total() && $ur === Org_Quotes::pay_online( $org, $q1, $qm ), 'online: one order, same price' );
+wc_get_order( $q1['order_id'] )->payment_complete();
+ok( 'paid' === Org_Quotes::get( $q1['id'] )['status'] && null === Rewards::row_of( $q1['order_id'] ), 'online payment closes it' );
+wp_set_current_user( $qe );
+cart( array( $pc => 2 ) );
+ok( ( Org_Quotes::org_of( $qe )['id'] ?? 0 ) === $qo, 'staff may ask too' );
+$q2 = Org_Quotes::get( Org_Quotes::create( $org, $qe ) );
+ok( 'ask' === $q2['status'] && '' === $q2['doc_id'] && 1 === Org_Quotes::waiting( $qo ) && is_wp_error( Org_Quotes::pay_credit( $org, $q2, $qe ) ), 'but a manager must approve' );
+Org_Quotes::approve( $org, $q2['id'], $qm );
+$wpdb->query( 'UPDATE ' . DB::t( 'org_quotes' ) . " SET valid_until='2020-01-01' WHERE id=" . $q2['id'] );
+$q2 = Org_Quotes::get( $q2['id'] );
+ok( 'expired' === $q2['state'] && is_wp_error( Org_Quotes::pay_online( $org, $q2, $qm ) ), 'after its last day the price is gone' );
+$q3 = Org_Quotes::get( Org_Quotes::create( $org, $qe ) );
+ok( Org_Quotes::void( $org, $q3['id'] ) && ! Org_Quotes::void( $org, $q3['id'] ) && null === Org_Quotes::org_of( $cu ), 'cancel once; strangers have no organization' );
+array_map( 'stop', array( $auto, $pers ) );
+wp_set_current_user( 0 );
+
+/* ---- codes printed by the invoice plugin ---- */
+$to = order( $cu, '09127770001', array( $pb => 1 ) );
+$ts = array( 'coupon_kind' => 'percent', 'coupon_amount' => 12, 'coupon_days' => 30, 'coupon_min' => 50000 );
+$k1 = apply_filters( 'pis_thanks_coupon', null, $to, $ts );
+$kc = new WC_Coupon( $k1 );
+$kr = $kc->get_meta( Coupons::META_RULES );
+ok( '' !== $k1 && $k1 === apply_filters( 'pis_thanks_coupon', null, $to, $ts ) && 12.0 === (float) $kc->get_amount() && '09127770001' === $kr['owner']['mobile'] && 1 === $kc->get_usage_limit() && 50000.0 === (float) $kc->get_minimum_amount() && $kc->get_date_expires(), 'thank-you code: one per order, for its buyer', $k1 );
+$tc = Campaigns::get( (int) get_option( 'smartdeal_thanks_campaign' ) );
+ok( 'thanks' === $tc['kind'] && 1 === (int) Reports::campaigns()[ $tc['id'] ]['codes'], 'and it is in the reports' );
+$k2 = apply_filters( 'pis_thanks_coupon', null, order( $cu, '09127770001', array( $pb => 1 ) ), array( 'coupon_amount' => 15 ) + $ts );
+ok( 15.0 === (float) ( new WC_Coupon( $k2 ) )->get_amount() && 12.0 === (float) ( new WC_Coupon( $k1 ) )->get_amount(), 'new numbers for new codes only' );
+Campaigns::set_status( $tc['id'], 'paused' );
+ok( '' === apply_filters( 'pis_thanks_coupon', null, order( $cu, '09127770001', array( $pb => 1 ) ), $ts ), 'stopped here: no code' );
+Util::save_settings( array( 'gifts_on' => 1 ) );
+$adm = (int) get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) )[0];
+wp_set_current_user( $adm );
+$card = static fn( string $n, string $v, string $c = '' ): array => array( 'name' => $n, 'value' => $v, 'label' => '', 'code' => $c, 'occasion' => 'یلدا', 'message' => 'م', 'from' => 'ما', 'expires' => '', 'url' => '' );
+$in = array( $card( 'سارا محمدی', '۵۰۰ هزار تومان' ), $card( 'علی', '۲۰٪' ), $card( 'دارد', '', $k1 ) );
+$kk = array( 'key' => wp_generate_uuid4(), 'until' => '' );
+$cs = apply_filters( 'pis_giftcard_register', $in, $kk );
+$g1 = is_array( $cs ) ? Gifts::by_code( $cs[0]['code'] ) : null;
+ok( $g1 && 500000.0 === (float) $g1['amount'] && 'سارا محمدی' === $g1['name'] && 20.0 === (float) ( new WC_Coupon( $cs[1]['code'] ) )->get_amount() && $k1 === $cs[2]['code'], 'quick cards become real', is_wp_error( $cs ) ? $cs->get_error_message() : $cs );
+ok( $cs === apply_filters( 'pis_giftcard_register', $in, $kk ), 'a refresh prints the same cards' );
+foreach ( array( array( $card( 'x', '100', 'NOPE-1' ) ), array( $card( 'x', 'زیاد' ) ), array( $card( 'x', '۱۲۰٪' ) ), array( $card( 'x', '۵۰۰۰ ریال' ) ) ) as $n => $bad ) {
+	ok( is_wp_error( apply_filters( 'pis_giftcard_register', $bad, array( 'key' => wp_generate_uuid4() ) ) ), "wrong line $n is refused" );
+}
+ok( is_wp_error( apply_filters( 'pis_giftcard_register', array( $card( 'x', '100' ) ), array( 'key' => 'a', 'until' => '1390/01/01' ) ) ), 'past date refused' );
+ok( count( apply_filters( 'pis_giftcard_packs', array() ) ) > 0, 'packs are offered for printing' );
+wp_set_current_user( $cu );
+ok( is_wp_error( apply_filters( 'pis_giftcard_register', $in, array( 'key' => 'b' ) ) ), 'customers cannot make cards' );
+wp_set_current_user( 0 );
+Util::save_settings( array( 'orgs_on' => 0, 'wallet_on' => 0, 'gifts_on' => 0 ) );
 
 /* ---- popups ---- */
 $w = Popups::defaults()['where'];

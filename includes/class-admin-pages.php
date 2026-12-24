@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.Security.EscapeOutput -- Ui helpers and Util::num/price output is escaped or numeric.
 final class Admin_Pages {
-	private const CODE_STATUS = array( 'pending' => 'در حال ساخت', 'issued' => 'استفاده‌نشده', 'used' => 'استفاده‌شده', 'expired' => 'منقضی', 'revoked' => 'باطل‌شده' );
+	private const CODE_STATUS = array( 'pending' => 'در حال ساخت', 'issued' => 'استفاده‌نشده', 'used' => 'استفاده‌شده', 'expired' => 'منقضی', 'revoked' => 'باطل‌شده', 'control' => 'گروه شاهد (بدون پیام و کد)' );
 
 	/* ---------- dashboard ---------- */
 
@@ -337,6 +337,7 @@ final class Admin_Pages {
 			echo '<div><span>' . esc_html( $label ) . '</span><strong>' . esc_html( $value ) . '</strong><small>' . esc_html( $note ) . '</small></div>';
 		}
 		echo '</div>';
+		Admin_Growth::lift( $c );
 		self::without_code( $c );
 		if ( 'shared' === $c['config']['coupon']['mode'] ) {
 			echo '<p class="sd-note">این کمپین یک کد مشترک دارد، پس معلوم نیست هر خرید مال کدام گیرنده است. برای گزارش نفر‌به‌نفر، «کد اختصاصی برای هر نفر» را انتخاب کنید.</p>';
@@ -392,8 +393,8 @@ final class Admin_Pages {
 	}
 
 	private static function log_label( array $r ): string {
-		$obj = array( 'campaign' => 'کمپین', 'popup' => 'پاپ‌آپ', 'list' => 'گروه', 'code' => 'کد', 'wallet' => 'کیف پول', 'settings' => 'تنظیمات', 'gift' => 'کارت هدیه', 'org' => 'سازمان' )[ $r['object'] ] ?? $r['object'];
-		$act = array( 'create' => 'ساخت', 'edit' => 'ویرایش', 'delete' => 'حذف', 'active' => 'فعال‌سازی', 'paused' => 'توقف', 'finished' => 'پایان', 'cancelled' => 'لغو', 'run' => 'اجرای', 'import' => 'افزودن به', 'undo' => 'برگرداندن', 'used' => 'استفاده از', 'revoke' => 'باطل کردن', 'remind' => 'یادآوری', 'accounts' => 'ساخت حساب برای' )[ $r['action'] ] ?? $r['action'];
+		$obj = array( 'campaign' => 'کمپین', 'popup' => 'پاپ‌آپ', 'list' => 'گروه', 'code' => 'کد', 'wallet' => 'کیف پول', 'settings' => 'تنظیمات', 'gift' => 'کارت هدیه', 'org' => 'سازمان', 'customer' => 'تخفیف مشتری' )[ $r['object'] ] ?? $r['object'];
+		$act = array( 'create' => 'ساخت', 'edit' => 'ویرایش', 'delete' => 'حذف', 'active' => 'فعال‌سازی', 'paused' => 'توقف', 'finished' => 'پایان', 'cancelled' => 'لغو', 'run' => 'اجرای', 'import' => 'افزودن به', 'undo' => 'برگرداندن', 'used' => 'استفاده از', 'revoke' => 'باطل کردن', 'remind' => 'یادآوری', 'accounts' => 'ساخت حساب برای', 'block' => 'بستن', 'unblock' => 'باز کردن' )[ $r['action'] ] ?? $r['action'];
 		return $act . ' ' . $obj . ( $r['object_id'] ? ' #' . Util::fa( (string) $r['object_id'] ) : '' );
 	}
 
@@ -462,6 +463,15 @@ final class Admin_Pages {
 					$rows[] = array( $date( $r['updated_at'] ), $c['name'], $r['mobile'] ?: $c['phone'], Wallet::TYPES[ $r['type'] ] ?? '', (float) $r['amount'], Wallet::STATUS[ $r['status'] ] ?? '', $r['order_id'] ? (string) $r['order_id'] : '', $r['note'] );
 				}
 				break;
+			case 'rewards':
+				if ( ! current_user_can( Plugin::CAP_SETTINGS ) ) {
+					return;
+				}
+				$rows[] = array( 'سفارش', 'موبایل', 'بابت', 'مبلغ خرید', 'پاداش', 'واریزشده', 'وضعیت', 'زمان واریز' );
+				foreach ( $wpdb->get_results( 'SELECT * FROM ' . DB::t( 'rewards' ) . ' ORDER BY id DESC LIMIT 50000', ARRAY_A ) as $r ) { // phpcs:ignore
+					$rows[] = array( (int) $r['order_id'], $r['mobile'], $r['why'], (float) $r['base'], (float) $r['amount'], (float) $r['given'], Rewards::STATUS[ $r['status'] ] ?? '', $date( $r['due_at'] ) );
+				}
+				break;
 			case 'messages':
 				$names  = self::campaign_names();
 				$rows[] = array( 'گیرنده', 'کانال', 'کمپین', 'وضعیت', 'تحویل', 'خطا', 'زمان' );
@@ -527,7 +537,7 @@ final class Admin_Pages {
 		echo '<form class="sd-editor" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . Ui::hidden( 'settings' ) . '<div class="sd-main">';
 
 		$ext = Wallets::active();
-		echo '<section class="sd-card"><h3>بخش‌های افزونه</h3><p class="sd-hint">هر بخش خاموش از منو هم پنهان می‌شود. <a href="' . esc_url( Admin::url( array( 'tab' => 'setup' ) ) ) . '">راه‌اندازی مرحله‌به‌مرحله</a></p><div class="sd-toggles">' . Ui::toggle( 's[wallet_on]', $s['wallet_on'], 'کیف پول', 'خاموش کردن، موجودی‌ها را پاک نمی‌کند.' ) . Ui::toggle( 's[gifts_on]', $s['gifts_on'], 'کارت هدیه', 'فروش و چاپ کارت هدیه؛ به کیف پول نیاز دارد.' ) . Ui::toggle( 's[orgs_on]', $s['orgs_on'], 'پنل سازمانی', 'سازمان‌ها، صورت‌حساب ماهانه و خرید از حقوق' ) . Ui::toggle( 's[popups_on]', $s['popups_on'], 'پاپ‌آپ‌ها', 'با خاموش شدن، هیچ پاپ‌آپی در سایت باز نمی‌شود.' ) . Ui::toggle( 's[my_codes]', $s['my_codes'], 'صفحهٔ «کدهای تخفیف من» در حساب کاربری' ) . Ui::toggle( 's[progress_bar]', $s['progress_bar'], 'نوار «تا تخفیف فقط … مانده» در سبد و پرداخت', 'در صفحه‌های بلوکی از کد کوتاه [smartdeal_progress] استفاده کنید.' ) . Ui::toggle( 's[cart_capture]', $s['cart_capture'], 'ثبت سبد رهاشدهٔ مهمان‌ها', 'وقتی کمپین سبد رهاشده فعال است، موبایل یا ایمیلی که مهمان در صفحهٔ پرداخت می‌نویسد نگه داشته می‌شود. این را در صفحهٔ حریم خصوصی سایت بنویسید.' ) . '</div><div class="sd-sub"' . Ui::when( 's[orgs_on]=1' ) . '>' . Ui::field( 'ثبت سازمان از سایت', Ui::select( 's[org_join]', Org_Signup::MODES, $s['org_join'] ), 'نشانی صفحهٔ ثبت سازمان در تب «سازمان‌ها» است.' ) . '</div><div class="sd-sub"' . Ui::when( 's[wallet_on]=1' ) . '>' . Ui::field( 'پول کجا نگه‌داری شود', Ui::select( 's[wallet_engine]', array( 'auto' => 'خودکار', 'own' => 'کیف پول SmartDeal', 'external' => 'کیف پول دیگر سایت' . ( $ext ? ' (' . $ext['name'] . ')' : ' (پیدا نشد)' ) ), $s['wallet_engine'] ), 'خودکار: اگر سایت از قبل کیف پول قابل اتصال داشته باشد، از همان استفاده می‌شود.' ) . Ui::field( 'متن پیامک شارژ و کسر', Ui::area( 's[wallet_sms]', $s['wallet_sms'], 2 ), 'متغیرها: {name} نام، {amount} مبلغ، {action} «شارژ شد» یا «کم شد»، {balance} موجودی، {shop_name} نام فروشگاه' ) . Ui::field( 'یا نام الگوی پنل پیامک', Ui::text( 's[wallet_template]', $s['wallet_template'], array( 'dir' => 'ltr' ) ), 'اگر پر شود، به‌جای متن بالا فرستاده می‌شود. token مبلغ، token2 موجودی، token3 «شارژ شد/کم شد»، token20 نام.' ) . '</div></section>';
+		echo '<section class="sd-card"><h3>بخش‌های افزونه</h3><p class="sd-hint">هر بخش خاموش از منو هم پنهان می‌شود. <a href="' . esc_url( Admin::url( array( 'tab' => 'setup' ) ) ) . '">راه‌اندازی مرحله‌به‌مرحله</a></p><div class="sd-toggles">' . Ui::toggle( 's[wallet_on]', $s['wallet_on'], 'کیف پول', 'خاموش کردن، موجودی‌ها را پاک نمی‌کند.' ) . Ui::toggle( 's[gifts_on]', $s['gifts_on'], 'کارت هدیه', 'فروش و چاپ کارت هدیه؛ به کیف پول نیاز دارد.' ) . Ui::toggle( 's[orgs_on]', $s['orgs_on'], 'پنل سازمانی', 'سازمان‌ها، صورت‌حساب ماهانه و خرید از حقوق' ) . Ui::toggle( 's[popups_on]', $s['popups_on'], 'پاپ‌آپ‌ها', 'با خاموش شدن، هیچ پاپ‌آپی در سایت باز نمی‌شود.' ) . Ui::toggle( 's[my_codes]', $s['my_codes'], 'صفحهٔ «کدهای تخفیف من» در حساب کاربری' ) . Ui::toggle( 's[progress_bar]', $s['progress_bar'], 'نوار «تا تخفیف فقط … مانده» در سبد و پرداخت', 'در صفحه‌های بلوکی از کد کوتاه [smartdeal_progress] استفاده کنید.' ) . Ui::toggle( 's[cart_capture]', $s['cart_capture'], 'ثبت سبد رهاشدهٔ مهمان‌ها', 'وقتی کمپین سبد رهاشده فعال است، موبایل یا ایمیلی که مهمان در صفحهٔ پرداخت می‌نویسد نگه داشته می‌شود. این را در صفحهٔ حریم خصوصی سایت بنویسید.' ) . '</div><div class="sd-sub"' . Ui::when( 's[orgs_on]=1' ) . '>' . Ui::field( 'قیمت پیش‌فاکتور سازمانی چند روز بماند', Ui::num( 's[quote_days]', $s['quote_days'], 'روز' ), 'اگر عوضش کردید، متن پایین قالب «پیش‌فاکتور» در افزونهٔ فاکتور را هم درست کنید.' ) . Ui::field( 'ثبت سازمان از سایت', Ui::select( 's[org_join]', Org_Signup::MODES, $s['org_join'] ), 'نشانی صفحهٔ ثبت سازمان در تب «سازمان‌ها» است.' ) . '</div><div class="sd-sub"' . Ui::when( 's[wallet_on]=1' ) . '>' . Ui::field( 'پول کجا نگه‌داری شود', Ui::select( 's[wallet_engine]', array( 'auto' => 'خودکار', 'own' => 'کیف پول SmartDeal', 'external' => 'کیف پول دیگر سایت' . ( $ext ? ' (' . $ext['name'] . ')' : ' (پیدا نشد)' ) ), $s['wallet_engine'] ), 'خودکار: اگر سایت از قبل کیف پول قابل اتصال داشته باشد، از همان استفاده می‌شود.' ) . Ui::field( 'متن پیامک شارژ و کسر', Ui::area( 's[wallet_sms]', $s['wallet_sms'], 2 ), 'متغیرها: {name} نام، {amount} مبلغ، {action} «شارژ شد» یا «کم شد»، {balance} موجودی، {shop_name} نام فروشگاه' ) . Ui::field( 'یا نام الگوی پنل پیامک', Ui::text( 's[wallet_template]', $s['wallet_template'], array( 'dir' => 'ltr' ) ), 'اگر پر شود، به‌جای متن بالا فرستاده می‌شود. token مبلغ، token2 موجودی، token3 «شارژ شد/کم شد»، token20 نام.' ) . '</div></section>';
 
 		echo '<section class="sd-card"><h3>پیامک</h3>';
 		if ( Sms::shared() ) {

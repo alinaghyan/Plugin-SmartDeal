@@ -16,6 +16,7 @@ final class Org_View {
 		'home'    => array( 'نمای کلی', 'home', '' ),
 		'people'  => array( 'کارکنان', 'users', '' ),
 		'credit'  => array( 'اعتبار', 'wallet', '' ),
+		'quotes'  => array( 'پیش‌فاکتور', 'bag', '' ),
 		'salary'  => array( 'کسر از حقوق', 'cut', '' ),
 		'reports' => array( 'گزارش', 'chart', 'reports' ),
 		'bills'   => array( 'صورت‌حساب', 'bill', 'bills' ),
@@ -29,6 +30,7 @@ final class Org_View {
 		'chart'  => '<path d="M4 20h16M7 16.500v-5M12 16.500v-10M17 16.500V9"/>',
 		'bill'   => '<path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2zM9 8.500h6M9 12h6"/>',
 		'org'    => '<path d="M5 20.500V4.500h9v16M14 9.500h5v11M3.500 20.500h17M8 8h3M8 11.500h3M8 15h3"/>',
+		'bag'    => '<path d="M5 8.500h14l-1 11.500H6zM9 8.500V7a3 3 0 0 1 6 0v1.500"/>',
 		'out'    => '<path d="M10 4.500H5v15h5M9 12h11M16.500 8.500 20 12l-3.500 3.500"/>',
 	);
 
@@ -127,7 +129,7 @@ final class Org_View {
 	private static function nav( array $org ): array {
 		$out = array();
 		foreach ( self::NAV as $k => $n ) {
-			if ( ( '' === $n[2] || Orgs::can( $org, $n[2] ) ) && ( 'salary' !== $k || $org['config']['salary_on'] ) ) {
+			if ( ( '' === $n[2] || Orgs::can( $org, $n[2] ) ) && ( 'salary' !== $k || $org['config']['salary_on'] ) && ( 'quotes' !== $k || ! empty( $org['config']['perms']['quote'] ) ) ) {
 				$out[ $k ] = $n;
 			}
 		}
@@ -137,7 +139,7 @@ final class Org_View {
 	/** @return never */
 	public static function page( array $org, string $view ): void {
 		$nav  = self::nav( $org );
-		$sub  = array( 'person' => 'people', 'import' => 'people', 'give' => 'credit', 'bill' => 'bills' );
+		$sub  = array( 'person' => 'people', 'import' => 'people', 'give' => 'credit', 'bill' => 'bills', 'quote' => 'quotes' );
 		$tab  = $sub[ $view ] ?? $view;
 		if ( ! isset( $nav[ $tab ] ) || ( 'give' === $view && ! Orgs::can( $org, 'give' ) ) || ( 'import' === $view && ! Orgs::can( $org, 'import' ) ) ) {
 			$view = 'home';
@@ -145,10 +147,11 @@ final class Org_View {
 		}
 		$user = wp_get_current_user();
 		$wait = $org['config']['salary_on'] && Orgs::can( $org, 'approve' ) ? count( Org_Salary::waiting( $org['id'] ) ) : 0;
+		$dots = array( 'salary' => $wait, 'quotes' => isset( $nav['quotes'] ) && Orgs::can( $org, 'quote' ) ? Org_Quotes::waiting( $org['id'] ) : 0 );
 		self::head( $org, $nav[ $tab ][0], 'panel' );
 		echo '<a class="skip" href="#main">رفتن به محتوا</a><aside class="side"><div class="side__org">' . self::logo( $org ) . '<div><strong>' . self::e( $org['name'] ) . '</strong><span>پنل سازمانی ' . self::e( get_bloginfo( 'name' ) ) . '</span></div></div><nav aria-label="بخش‌های پنل">';
 		foreach ( $nav as $k => $n ) {
-			echo '<a href="' . esc_url( Org_Panel::url( $org, $k ) ) . '"' . ( $k === $tab ? ' aria-current="page"' : '' ) . '>' . self::icon( $n[1] ) . '<span>' . ( 'salary' === $k ? '<i>کسر از </i>حقوق' : self::e( $n[0] ) ) . '</span>' . ( 'salary' === $k && $wait ? '<b class="dot">' . Util::num( $wait ) . '</b>' : '' ) . '</a>';
+			echo '<a href="' . esc_url( Org_Panel::url( $org, $k ) ) . '"' . ( $k === $tab ? ' aria-current="page"' : '' ) . '>' . self::icon( $n[1] ) . '<span>' . ( 'salary' === $k ? '<i>کسر از </i>حقوق' : self::e( $n[0] ) ) . '</span>' . ( ! empty( $dots[ $k ] ) ? '<b class="dot">' . Util::num( $dots[ $k ] ) . '</b>' : '' ) . '</a>';
 		}
 		echo '</nav><div class="side__me"><span>' . self::e( $user->display_name ) . '</span><a href="' . esc_url( wp_logout_url( Org_Panel::url( $org ) ) ) . '" title="خروج" aria-label="خروج">' . self::icon( 'out' ) . '</a></div></aside><main id="main">';
 		$f = Org_Panel::flashed();
@@ -293,6 +296,13 @@ final class Org_View {
 	private static function who( array $org, string $mobile, bool $link = true ): string {
 		$m = self::names( $org )[ $mobile ] ?? null;
 		$n = self::e( $m ? Orgs::name( $m ) : 'خارج‌شده از فهرست' );
+		if ( ! $m ) { // Paid pre-invoices are booked on the manager.
+			foreach ( Orgs::managers( $org['id'] ) as $u ) {
+				if ( Customers::user_mobile( $u->ID ) === $mobile ) {
+					return self::e( $u->display_name ) . ' <small>مدیر سازمان</small>';
+				}
+			}
+		}
 		return $link && ! self::$masked ? '<a href="' . esc_url( Org_Panel::url( $org, 'person', array( 'm' => $mobile ) ) ) . '">' . $n . '</a>' : $n;
 	}
 
@@ -661,6 +671,81 @@ final class Org_View {
 	}
 
 	/* ---------- bills ---------- */
+
+	private static function quote_tag( array $q ): string {
+		return '<em class="tag' . ( 'paid' === $q['state'] ? ' is-paid' : ( in_array( $q['state'], array( 'expired', 'void' ), true ) ? ' is-late' : ' is-open' ) ) . '">' . self::e( Org_Quotes::STATUS[ $q['state'] ] ?? '' ) . '</em>';
+	}
+
+	private static function v_quotes( array $org ): void {
+		self::title( 'پیش‌فاکتور', '<a class="btn is-main" href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '">رفتن به فروشگاه</a>' );
+		$rows = Org_Quotes::all( $org['id'] );
+		if ( ! $rows ) {
+			echo '<section class="box start"><h2>اولین پیش‌فاکتور</h2><ol><li>کالاها را در فروشگاه به سبد خرید اضافه کنید.</li><li>در صفحهٔ سبد، «پیش‌فاکتور برای ' . self::e( $org['name'] ) . '» را بزنید.</li><li>همین‌جا چاپ کنید و با اعتبار سازمان یا آنلاین بپردازید.</li></ol><p class="hint">کارکنان هم می‌توانند سبدشان را بفرستند؛ برای تأیید شما اینجا می‌آید.</p></section>';
+			return;
+		}
+		echo '<div class="box is-flush scroll"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>درخواست‌دهنده</th><th class="n">مبلغ</th><th>وضعیت</th></tr></thead><tbody>';
+		foreach ( $rows as $q ) {
+			echo '<tr><td><a href="' . esc_url( Org_Panel::url( $org, 'quote', array( 'id' => $q['id'] ) ) ) . '"><bdi dir="ltr">' . self::e( $q['number'] ) . '</bdi></a></td><td>' . self::e( Util::date( Util::ts( $q['created_at'] ) ) ) . '</td><td>' . self::e( $q['data']['by'] ?? '' ) . '</td><td class="n"><b>' . self::price( $q['total'] ) . '</b></td><td>' . self::quote_tag( $q ) . ( 'open' === $q['state'] ? '<small>تا ' . self::e( Util::date( Util::ts( $q['valid_until'] ) ) ) . '</small>' : '' ) . '</td></tr>';
+		}
+		echo '</tbody></table></div>';
+	}
+
+	private static function quote_lines( array $q ): void {
+		$d = $q['data'];
+		echo '<table><thead><tr><th>کالا</th><th class="n">تعداد</th><th class="n">قیمت واحد</th><th class="n">جمع</th></tr></thead><tbody>';
+		$tax = 0.0;
+		foreach ( $d['items'] as $i ) {
+			$tax += $i['tax'];
+			echo '<tr><td>' . self::e( $i['name'] ) . '</td><td class="n">' . Util::num( $i['qty'] ) . '</td><td class="n">' . self::price( $i['total'] / max( 0.001, $i['qty'] ) ) . ( $i['subtotal'] > $i['total'] + 0.01 ? '<small><del>' . self::price( $i['subtotal'] / max( 0.001, $i['qty'] ) ) . '</del></small>' : '' ) . '</td><td class="n">' . self::price( $i['total'] ) . '</td></tr>';
+		}
+		foreach ( $d['ship'] as $s ) {
+			$tax += array_sum( $s['taxes'] );
+			echo '<tr><td colspan="3">' . self::e( $s['label'] ) . '</td><td class="n">' . self::price( $s['cost'] ) . '</td></tr>';
+		}
+		foreach ( $d['fees'] as $f ) {
+			$tax += array_sum( array_filter( $f['taxes'], 'is_numeric' ) );
+			echo '<tr><td colspan="3">' . self::e( $f['name'] ) . '</td><td class="n">' . self::price( $f['total'] ) . '</td></tr>';
+		}
+		echo ( $tax > 0 ? '<tr><td colspan="3">مالیات بر ارزش افزوده</td><td class="n">' . self::price( $tax ) . '</td></tr>' : '' ) . '<tr class="is-total"><td colspan="3"><b>قابل پرداخت</b></td><td class="n"><b>' . self::price( $q['total'] ) . '</b></td></tr></tbody></table>';
+	}
+
+	private static function v_quote( array $org ): void {
+		$q = Org_Panel::quote( $org, absint( Org_Panel::q( 'id' ) ) );
+		if ( ! $q ) {
+			self::title( 'پیش‌فاکتور' );
+			echo '<p class="empty">این پیش‌فاکتور پیدا نشد.</p>';
+			return;
+		}
+		$id  = '<input type="hidden" name="id" value="' . $q['id'] . '">';
+		$can = Orgs::can( $org, 'quote' );
+		self::title( 'پیش‌فاکتور ' . $q['number'], 'ask' !== $q['status'] ? '<a class="btn" target="_blank" href="' . esc_url( Org_Panel::url( $org, 'quoteprint', array( 'id' => $q['id'] ) ) ) . '">چاپ</a>' : '' );
+		echo '<p>' . self::quote_tag( $q ) . ' ' . self::e( ( $q['data']['by'] ?? '' ) . '، ' . Util::date( Util::ts( $q['created_at'] ) ) . ( $q['valid_until'] ? '؛ قیمت‌ها تا ' . Util::date( Util::ts( $q['valid_until'] ) ) . ' اعتبار دارد' : '' ) ) . '</p><div class="box is-flush scroll">';
+		self::quote_lines( $q );
+		echo '</div>';
+		if ( ! $can ) {
+			echo 'ask' === $q['state'] ? '<p class="hint">منتظر تأیید مدیر سازمان است.</p>' : '';
+			return;
+		}
+		$void = self::form( $org, 'quote_void', 'data-sure="این پیش‌فاکتور لغو شود؟"' ) . $id . '<button class="btn is-bad">لغو</button></form>';
+		if ( 'ask' === $q['state'] ) {
+			echo '<div class="acts">' . self::form( $org, 'quote_ok' ) . $id . '<button class="btn is-main">تأیید و صدور پیش‌فاکتور</button></form>' . $void . '</div>';
+		} elseif ( 'open' === $q['state'] ) {
+			$have = Org_Credit::balance( $org['id'] );
+			echo '<div class="acts">' . ( Wallet::own() ? self::form( $org, 'quote_credit', 'data-sure="' . esc_attr( Util::price( $q['total'] ) . ' از اعتبار سازمان کم می‌شود. پرداخت شود؟' ) . '"' ) . $id . '<button class="btn is-main"' . ( $have + 0.01 < $q['total'] ? ' disabled' : '' ) . '>پرداخت از اعتبار سازمان</button></form>' : '' ) . self::form( $org, 'quote_online' ) . $id . '<button class="btn">پرداخت آنلاین</button></form>' . $void . '</div>' . ( Wallet::own() ? '<p class="hint">اعتبار آمادهٔ سازمان: ' . self::price( $have ) . ( $have + 0.01 < $q['total'] ? '؛ ' . self::price( $q['total'] - $have ) . ' کم دارید.' : '' ) . '</p>' : '' );
+		} elseif ( in_array( $q['state'], array( 'expired', 'void', 'paid' ), true ) ) {
+			echo '<div class="acts">' . self::form( $org, 'quote_cart' ) . $id . '<button class="btn is-main">همین کالاها در سبد، با قیمت امروز</button></form></div>' . ( 'paid' === $q['state'] && $q['order_id'] ? '<p class="hint">سفارش ' . self::e( Util::fa( '#' . $q['order_id'] ) ) . '</p>' : '' );
+		}
+	}
+
+	/** Our own page when the invoice plugin is not there. @return never */
+	public static function quote_paper( array $org, array $q ): void {
+		$i = $q['data']['info'];
+		self::head( $org, 'پیش‌فاکتور ' . $q['number'], 'paper' );
+		echo '<main><button class="btn is-main noprint" type="button" data-print>چاپ</button><header class="top"><div><h1>پیش‌فاکتور</h1><p>' . self::e( get_bloginfo( 'name' ) ) . '</p></div><div class="paper__no"><bdi dir="ltr">' . self::e( $q['number'] ) . '</bdi><span>تاریخ ' . self::e( Util::date( Util::ts( $q['created_at'] ) ) ) . '</span><span>اعتبار تا ' . self::e( Util::date( Util::ts( $q['valid_until'] ) ) ) . '</span></div></header><p><b>' . self::e( $i['legal'] ?: $i['name'] ) . '</b>' . self::e( ( $i['national_id'] ? ' · شناسهٔ ملی ' . Util::fa( $i['national_id'] ) : '' ) . ( $i['economic'] ? ' · کد اقتصادی ' . Util::fa( $i['economic'] ) : '' ) . ( $i['address'] ? ' · ' . $i['address'] : '' ) ) . '</p>';
+		self::quote_lines( $q );
+		echo '</main></body></html>';
+		exit;
+	}
 
 	private static function v_bills( array $org ): void {
 		$rows = Org_Bills::all( $org['id'] );

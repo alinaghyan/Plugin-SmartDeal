@@ -113,6 +113,9 @@ final class Referrals {
 		if ( ! $p || self::is_same( $ref, $friend ) ) {
 			return;
 		}
+		if ( ! Campaigns::live( 'referral_reward' ) || Abuse::blocked( $friend ) || ! Abuse::reward_ok( $ref, $order ) ) {
+			return;
+		}
 		foreach ( Campaigns::live( 'referral_reward' ) as $c ) {
 			if ( Wallet::gross( $order ) >= (float) $c['config']['trig']['min_order'] ) {
 				Runner::issue( $c, $p, 'f' . Customers::key( $friend ), array( 'contactless' => true, 'context' => 'friend-order:' . $order->get_id() ) );

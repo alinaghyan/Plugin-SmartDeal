@@ -227,6 +227,12 @@
 .select2-results__option{font-family:"Vazirmatn SD",Tahoma,sans-serif;text-align:right;direction:rtl}
 
 @media (max-width:1100px){.sd-editor{grid-template-columns:minmax(0,1fr)}.sd-side{position:static}.sd-cond{grid-template-columns:1fr 1fr 32px}.sd-vals{grid-column:1/3;grid-row:2}}
+.sd-note.is-shield{line-height:2}
+.sd-flagged{padding:12px 0;border-bottom:1px solid var(--b)}
+.sd-flagged p{margin-bottom:4px}
+.sd-flagged .sd-exports{margin-top:10px}
+.sd-flagged a,.sd-list small a{color:inherit}
+.sd .sd-tier select{width:auto;max-width:220px}
 @media (max-width:782px){.sd{margin:12px 0 30px 10px}.sd-dash,.sd-dash.is-even,.sd-pairs,.sd-compose{grid-template-columns:minmax(0,1fr)}.sd-field.is-wide{grid-column:auto}.sd-tabs{flex-wrap:nowrap;overflow-x:auto;width:100%}.sd-card{padding:16px}.sd-filter input[type=search]{min-width:0;flex:1 1 100%}.sd :is(input,select,textarea){font-size:16px!important}}
 @media (prefers-reduced-motion:reduce){.sd *{transition:none!important}}
 body:not(.rtl) .sd{margin:20px 20px 40px 0}

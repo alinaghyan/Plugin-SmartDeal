@@ -28,7 +28,7 @@ final class Reports {
 			}
 		};
 		// phpcs:disable WordPress.DB
-		$merge( $wpdb->get_results( 'SELECT campaign_id, COUNT(*) codes, SUM(clicks) clicks FROM ' . DB::t( 'issues' ) . ' WHERE ' . $w( 'created_at' ) . ' GROUP BY campaign_id', ARRAY_A ) );
+		$merge( $wpdb->get_results( 'SELECT campaign_id, COUNT(*) codes, SUM(clicks) clicks FROM ' . DB::t( 'issues' ) . " WHERE status <> 'control' AND " . $w( 'created_at' ) . ' GROUP BY campaign_id', ARRAY_A ) );
 		$merge( $wpdb->get_results( 'SELECT campaign_id, SUM(status=\'sent\') sent, SUM(delivery=\'delivered\') delivered, SUM(status=\'failed\') failed, SUM(status=\'queued\') queued FROM ' . DB::t( 'messages' ) . ' WHERE ' . $w( 'due_at' ) . ' GROUP BY campaign_id', ARRAY_A ) );
 		$merge( $wpdb->get_results( 'SELECT campaign_id, COUNT(*) used, SUM(revenue) revenue, SUM(discount) discount FROM ' . DB::t( 'usages' ) . ' WHERE ' . $w( 'used_at' ) . ' GROUP BY campaign_id', ARRAY_A ) );
 		// phpcs:enable
@@ -40,7 +40,7 @@ final class Reports {
 
 	private static function people_where( int $campaign, string $filter ): string {
 		global $wpdb;
-		$w = $wpdb->prepare( 'i.campaign_id = %d', $campaign );
+		$w = $wpdb->prepare( "i.campaign_id = %d AND i.status <> 'control'", $campaign );
 		switch ( $filter ) {
 			case 'used':
 				return $w . ' AND u.n > 0';
@@ -68,7 +68,7 @@ final class Reports {
 	/** Totals of the same report. */
 	public static function people_sum( int $campaign ): array {
 		global $wpdb;
-		$row = $wpdb->get_row( 'SELECT COUNT(*) people, SUM(u.n > 0) used, SUM(i.clicks > 0) clicked, SUM(m.status = \'sent\') sent, SUM(m.status = \'failed\') failed, COALESCE(SUM(u.n),0) orders, COALESCE(SUM(u.revenue),0) revenue, COALESCE(SUM(u.discount),0) discount, COALESCE(SUM(i.credit),0) credit, COALESCE(SUM(LEAST(i.credit,' . Credit::used_sql() . ')),0) credit_used' . self::people_from( $campaign ) . $wpdb->prepare( ' WHERE i.campaign_id = %d', $campaign ), ARRAY_A ); // phpcs:ignore
+		$row = $wpdb->get_row( 'SELECT COUNT(*) people, SUM(u.n > 0) used, SUM(i.clicks > 0) clicked, SUM(m.status = \'sent\') sent, SUM(m.status = \'failed\') failed, COALESCE(SUM(u.n),0) orders, COALESCE(SUM(u.revenue),0) revenue, COALESCE(SUM(u.discount),0) discount, COALESCE(SUM(i.credit),0) credit, COALESCE(SUM(LEAST(i.credit,' . Credit::used_sql() . ')),0) credit_used' . self::people_from( $campaign ) . ' WHERE ' . self::people_where( $campaign, '' ), ARRAY_A ); // phpcs:ignore
 		return array_map( 'floatval', (array) $row );
 	}
 

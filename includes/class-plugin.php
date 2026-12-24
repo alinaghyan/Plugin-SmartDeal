@@ -52,6 +52,10 @@ final class Plugin {
 			if ( '' !== $from && version_compare( $from, '1.4.1', '<' ) ) {
 				Orgs::repair_periods();
 			}
+			if ( '' !== $from && version_compare( $from, '1.6.0', '<' ) ) {
+				Org_Quotes::upgrade();
+				Customers::restart_sync(); // Old orders get their profit, quantities and traces.
+			}
 			self::roles();
 			Setup::upgraded();
 			update_option( 'smartdeal_flush', 1, false ); // New account pages need fresh rewrite rules.
@@ -70,6 +74,12 @@ final class Plugin {
 		Org_Bills::init();
 		Org_Panel::init();
 		Org_Signup::init();
+		Org_Quotes::init();
+		Shield::init();
+		Rewards::init();
+		Refill::init();
+		Abuse::init();
+		Studio::init();
 		Consent::init();
 		Gifts::init();
 		Gift_Front::init();

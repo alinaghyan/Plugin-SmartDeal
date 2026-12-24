@@ -17,6 +17,21 @@
 .smartdeal-balance{display:flex;flex-direction:column;gap:4px;margin-bottom:1.5em;padding:1.1em 1.3em;border:1px solid rgba(0,0,0,.12);border-radius:12px}
 .smartdeal-balance strong{font-size:1.6em}
 
+.smartdeal-back{direction:rtl;text-align:right}
+.smartdeal-back td{font-weight:600}
+p.smartdeal-back{margin:0 0 1.25em;padding:.9em 1.1em;border:1px solid rgba(0,0,0,.12);border-radius:12px}
+.smartdeal-cut{display:block;opacity:.75}
+.smartdeal-quote{display:flex;flex-direction:column;gap:6px;margin:12px 0;direction:rtl;text-align:center}
+.smartdeal-quote .button{width:100%;box-sizing:border-box;text-align:center}
+.smartdeal-club{margin-bottom:2em;padding:1.3em 1.4em;border:1px solid rgba(0,0,0,.12);border-radius:14px;direction:rtl;text-align:right}
+.smartdeal-club__now{display:flex;flex-direction:column;gap:2px;margin:0 0 1em}
+.smartdeal-club__now strong{font-size:1.7em;line-height:1.5}
+.smartdeal-club p{margin-bottom:.5em}
+.smartdeal-levels{display:flex;flex-wrap:wrap;gap:10px;margin:1.3em 0 .8em;padding:0;list-style:none}
+.smartdeal-levels li{display:flex;flex:1 1 130px;flex-direction:column;margin:0;padding:.7em .9em;border:1px solid rgba(0,0,0,.12);border-radius:10px;font-size:.92em}
+.smartdeal-levels .is-now{border:2px solid #12805c}
+.smartdeal-steps{margin:0 0 2em;padding-inline-start:1.2em;direction:rtl;text-align:right}
+
 .smartdeal-gift{margin:0 0 2em;text-align:right}
 .smartdeal-gift summary,.smartdeal-sign summary{cursor:pointer;font-weight:600}
 .smartdeal-gift details{margin-top:1em}

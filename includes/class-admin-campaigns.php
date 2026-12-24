@@ -107,7 +107,7 @@ final class Admin_Campaigns {
 		if ( $fixed ) {
 			echo Ui::field( 'نوع', '<input type="hidden" name="kind" value="' . esc_attr( $c['kind'] ) . '"><p class="sd-static">' . esc_html( $kinds[ $c['kind'] ]['label'] ) . '</p>' );
 		} else {
-			echo Ui::field( 'نوع', Ui::select( 'kind', array_map( static fn( $k ) => $k['label'], $kinds ), $c['kind'] ) );
+			echo Ui::field( 'نوع', Ui::select( 'kind', array_map( static fn( $k ) => $k['label'], 'thanks' === $c['kind'] ? $kinds : array_diff_key( $kinds, array( 'thanks' => 1 ) ) ), $c['kind'] ) );
 		}
 		echo '</div></section>';
 
@@ -120,23 +120,23 @@ final class Admin_Campaigns {
 		echo Ui::field( 'تاریخ و ساعت ارسال', Ui::date( 'c[schedule][send_at]', $s['send_at'], true, '10:00' ), 'خالی = بلافاصله پس از فعال‌سازی.', 'kind=once' );
 		echo Ui::field( 'مناسبت', Ui::select( '', $occ, '', array( 'data-occasion' => 'c[schedule][send_at]' ) ), 'تاریخ ارسال را پر می‌کند. مناسبت‌های قمری ممکن است یک روز جابه‌جا باشند.', 'kind=once' );
 		echo Ui::field( 'تکرار', Ui::select( 'c[schedule][repeat]', array( 'none' => 'فقط یک‌بار', 'daily' => 'هر روز', 'weekly' => 'هر هفته', 'monthly' => 'هر ماه', 'yearly' => 'هر سال' ), $s['repeat'] ), '', 'kind=once' );
-		echo Ui::field( 'چند روز قبل از تولد', Ui::num( 'c[trig][days_before]', $t['days_before'], 'روز' ), 'کد تا پایان «مدت اعتبار» پس از روز تولد کار می‌کند.', 'kind=birthday' );
-		echo Ui::field( 'ساعت بررسی روزانه', Ui::select( 'c[schedule][hour]', $hours, $s['hour'] ), '', 'kind=birthday|segment' );
+		echo Ui::field( 'چند روز قبل', Ui::num( 'c[trig][days_before]', $t['days_before'], 'روز' ), 'تولد: قبل از روز تولد. خرید دوباره: قبل از تمام شدن کالا؛ مدت مصرف هر کالا در «باشگاه و کش‌بک» است.', 'kind=birthday|refill' );
+		echo Ui::field( 'ساعت بررسی روزانه', Ui::select( 'c[schedule][hour]', $hours, $s['hour'] ), '', 'kind=birthday|segment|refill' );
 		echo Ui::field( 'ارسال با تأخیر', '<span class="sd-combo">' . Ui::num( 'c[trig][delay]', $delay[0] ) . Ui::select( 'c[trig][delay_unit]', array( 'min' => 'دقیقه', 'hour' => 'ساعت', 'day' => 'روز' ), $delay[1], array( 'aria-label' => 'واحد' ) ) . '</span>', '', 'kind=welcome|cart|purchase' );
-		echo Ui::field( 'فاصلهٔ ارسال دوباره به همان مشتری', Ui::num( 'c[trig][cooldown]', $t['cooldown'], 'روز' ), 'خالی: در «گروه خودکار» فقط یک‌بار؛ در بقیه بدون محدودیت.', 'kind=segment|cart|purchase' );
+		echo Ui::field( 'فاصلهٔ ارسال دوباره به همان مشتری', Ui::num( 'c[trig][cooldown]', $t['cooldown'], 'روز' ), 'خالی: در «گروه خودکار» فقط یک‌بار؛ در بقیه بدون محدودیت.', 'kind=segment|refill|cart|purchase' );
 		echo Ui::field( 'حداقل مبلغ سبد', Ui::money( 'c[trig][min_cart]', $t['min_cart'] ), '', 'kind=cart' );
 		echo Ui::field( 'حداقل مبلغ سفارش', Ui::money( 'c[trig][min_order]', $t['min_order'] ), '', 'kind=purchase|referral_reward' );
 		echo '</div><div class="sd-row">' . Ui::field( 'شروع کمپین', Ui::date( 'c[schedule][start]', $s['start'], true, '00:00' ), 'خالی = از همین حالا' ) . Ui::field( 'پایان کمپین', Ui::date( 'c[schedule][end]', $s['end'], true, '23:59' ), 'خالی = بدون پایان' ) . '</div></section>';
 
 		/* Who */
-		echo '<section class="sd-card" data-if="kind=once|birthday|segment|welcome|cart|purchase"><h3>چه کسانی</h3>' . Ui::seg( 'c[audience][mode]', array( 'all' => 'همهٔ مشتریان', 'lists' => 'گروه موبایل، ایمیل یا کد ملی', 'conditions' => 'با شرط', 'both' => 'گروه و شرط' ), $cfg['audience']['mode'] );
+		echo '<section class="sd-card" data-if="kind=once|birthday|segment|refill|welcome|cart|purchase"><h3>چه کسانی</h3>' . Ui::seg( 'c[audience][mode]', array( 'all' => 'همهٔ مشتریان', 'lists' => 'گروه موبایل، ایمیل یا کد ملی', 'conditions' => 'با شرط', 'both' => 'گروه و شرط' ), $cfg['audience']['mode'] );
 		$lists = Lists::options();
 		echo '<div' . Ui::when( 'c[audience][mode]=lists|both' ) . '>' . Ui::field( '', '<p class="sd-hint">اگر فایل ستون «اعتبار» داشته باشد، مبلغ هر نفر از همان خوانده می‌شود و مبلغ پایین فقط برای بقیه است.</p>', '', 'c[coupon][type]=credit' ) . ( $lists ? Ui::checks( 'c[audience][lists]', $lists, $cfg['audience']['lists'] ) : '<p class="sd-hint">هنوز گروهی نساخته‌اید.</p>' ) . '<p><a href="' . esc_url( Admin::url( array( 'tab' => 'customers' ) ) ) . '" target="_blank">ساخت گروه جدید</a></p></div>';
 		echo '<div' . Ui::when( 'c[audience][mode]=conditions|both' ) . '>' . Ui::builder( 'c[audience][groups]', $cfg['audience']['groups'] ) . '</div></section>';
 
 		/* Discount */
 		echo '<section class="sd-card"><h3>تخفیف</h3>';
-		echo '<div data-if="kind=once|birthday|segment|welcome|cart|purchase|referral_friend|referral_reward|popup">' . Ui::seg( 'c[coupon][mode]', array( 'unique' => 'کد اختصاصی برای هر نفر', 'shared' => 'یک کد مشترک', 'none' => 'بدون کد، فقط پیام' ), $cp['mode'] ) . '</div>';
+		echo '<div data-if="kind=once|birthday|segment|refill|welcome|cart|purchase|referral_friend|referral_reward|popup">' . Ui::seg( 'c[coupon][mode]', array( 'unique' => 'کد اختصاصی برای هر نفر', 'shared' => 'یک کد مشترک', 'none' => 'بدون کد، فقط پیام' ), $cp['mode'] ) . '</div>';
 		echo Ui::toggle( 'c[coupon][auto]', $cp['auto'], 'اعمال خودکار روی سبد، بدون وارد کردن کد', 'اگر چند تخفیف خودکار هم‌زمان ممکن باشد، بهترینِ آن‌ها برای مشتری اعمال می‌شود.', 'kind=public' );
 		echo '<div class="sd-row"' . Ui::when( '_code=1' ) . '>';
 		echo Ui::field( 'کد', Ui::text( 'c[coupon][code]', $cp['code'], array( 'dir' => 'ltr', 'maxlength' => 40, 'placeholder' => 'YALDA20' ) ), 'برای تخفیف خودکار می‌تواند خالی باشد.', '_mode=shared' );
@@ -151,11 +151,16 @@ final class Admin_Campaigns {
 		}
 		echo '</div><button type="button" class="sd-btn is-small" data-add-tier>افزودن پله</button></div>';
 		echo '<div class="sd-row"' . Ui::when( '_code=1' ) . '>';
-		echo Ui::field( 'مدت اعتبار کد', Ui::num( 'c[coupon][valid_days]', $cp['valid_days'], 'روز' ), 'خالی = تا پایان کمپین', 'kind=once|birthday|segment|welcome|cart|purchase|referral_friend|referral_reward|popup|bulk' );
+		echo Ui::field( 'مدت اعتبار کد', Ui::num( 'c[coupon][valid_days]', $cp['valid_days'], 'روز' ), 'خالی = تا پایان کمپین', 'kind=once|birthday|segment|refill|welcome|cart|purchase|referral_friend|referral_reward|popup|bulk' );
 		echo Ui::field( 'سقف کل استفاده', Ui::num( 'c[coupon][usage_limit]', $cp['usage_limit'], 'بار' ), 'با پر شدن سقف، کمپین خودکار تمام می‌شود.' );
 		echo Ui::field( 'سقف استفادهٔ هر نفر', Ui::num( 'c[coupon][per_user]', $cp['per_user'], 'بار' ), 'با شماره موبایل هم کنترل می‌شود، پس چند حساب با یک شماره یک نفر حساب می‌شوند.', '_mode=shared' );
 		echo Ui::field( 'حداکثر تعداد کد', Ui::num( 'c[coupon][max_codes]', $cp['max_codes'], 'کد' ), '', '_mode=unique' );
-		echo '</div><div class="sd-toggles"' . Ui::when( '_code=1' ) . '>' . Ui::toggle( 'c[coupon][free_ship]', $cp['free_ship'], 'ارسال رایگان هم بدهد', 'روش «ارسال رایگان» ووکامرس باید با شرط «کوپن معتبر» تعریف شده باشد.' ) . Ui::toggle( 'c[coupon][stackable]', $cp['stackable'], 'قابل ترکیب با کدهای دیگر' ) . Ui::toggle( 'c[coupon][owner_only]', $cp['owner_only'], 'فقط صاحب کد بتواند استفاده کند', 'با حساب کاربری، موبایل یا ایمیل صاحب کد سنجیده می‌شود.', '_mode=unique' ) . Ui::toggle( 'c[coupon][auto_owner]', $cp['auto_owner'], 'با ورود صاحب کد، خودکار روی سبدش اعمال شود', 'برای امنیت، شماره باید با ورود پیامکی تأیید شده باشد؛ نوشتن شماره در پروفایل کافی نیست.', '_mode=unique;kind=once|birthday|segment|welcome|cart|purchase|referral_friend|referral_reward|popup' ) . Ui::toggle( 'c[coupon][popup_owner]', $cp['popup_owner'], 'با ورود صاحب کد، پاپ‌آپ کد و اعتبارش نمایش داده شود', 'در هر بازدید یک‌بار؛ در سبد و صفحهٔ پرداخت نمایش داده نمی‌شود.', '_mode=unique;kind=once|birthday|segment|welcome|cart|purchase|referral_friend|referral_reward|popup' ) . Ui::toggle( 'c[coupon][keep]', $cp['keep'], 'ماندهٔ اعتبار برای خریدهای بعدی بماند', 'خاموش: فقط یک خرید؛ مانده می‌سوزد.', 'c[coupon][type]=credit' ) . '</div></section>';
+		echo '</div><div class="sd-toggles"' . Ui::when( '_code=1' ) . '>' . Ui::toggle( 'c[coupon][free_ship]', $cp['free_ship'], 'ارسال رایگان هم بدهد', 'روش «ارسال رایگان» ووکامرس باید با شرط «کوپن معتبر» تعریف شده باشد.' ) . Ui::toggle( 'c[coupon][stackable]', $cp['stackable'], 'قابل ترکیب با کدهای دیگر' ) . ( Shield::on() ? Ui::toggle( 'c[coupon][below_cost]', $cp['below_cost'], 'اجازهٔ فروش زیر قیمت خرید', 'برای حراج عمدی؛ سپر سود به این کمپین کاری ندارد.' ) : '' ) . Ui::toggle( 'c[coupon][owner_only]', $cp['owner_only'], 'فقط صاحب کد بتواند استفاده کند', 'با حساب کاربری، موبایل یا ایمیل صاحب کد سنجیده می‌شود.', '_mode=unique' ) . Ui::toggle( 'c[coupon][auto_owner]', $cp['auto_owner'], 'با ورود صاحب کد، خودکار روی سبدش اعمال شود', 'برای امنیت، شماره باید با ورود پیامکی تأیید شده باشد؛ نوشتن شماره در پروفایل کافی نیست.', '_mode=unique;kind=once|birthday|segment|refill|welcome|cart|purchase|referral_friend|referral_reward|popup' ) . Ui::toggle( 'c[coupon][popup_owner]', $cp['popup_owner'], 'با ورود صاحب کد، پاپ‌آپ کد و اعتبارش نمایش داده شود', 'در هر بازدید یک‌بار؛ در سبد و صفحهٔ پرداخت نمایش داده نمی‌شود.', '_mode=unique;kind=once|birthday|segment|refill|welcome|cart|purchase|referral_friend|referral_reward|popup' ) . Ui::toggle( 'c[coupon][keep]', $cp['keep'], 'ماندهٔ اعتبار برای خریدهای بعدی بماند', 'خاموش: فقط یک خرید؛ مانده می‌سوزد.', 'c[coupon][type]=credit' ) . '</div></section>';
+
+		if ( Shield::on() ) {
+			echo '<div class="sd-note is-shield" data-shield' . ( '' === ( $w = $c['id'] ? Shield::words( $c ) : '' ) ? ' hidden' : '' ) . ' role="status">' . esc_html( $w ) . '</div>';
+		}
+		echo '<section class="sd-card" data-if="kind=' . implode( '|', Lift::KINDS ) . '"><h3>اندازه‌گیری سود واقعی</h3><div class="sd-row">' . Ui::field( 'گروه شاهد', Ui::num( 'c[coupon][holdout]', $cp['holdout'], '٪' ), 'این درصد از مخاطبان، تصادفی، نه پیام می‌گیرند نه کد. در گزارش، خریدشان با بقیه مقایسه می‌شود تا معلوم شود کمپین چقدر فروش اضافه آورده. برای جواب روشن، گروه شاهد دست‌کم ۱۰۰ نفر باشد.' ) . '</div></section>';
 
 		/* Rules */
 		$open = array_filter( $r );
@@ -226,7 +231,7 @@ final class Admin_Campaigns {
 	private static function messages( array $c ): void {
 		$sms   = $c['config']['sms'];
 		$email = $c['config']['email'];
-		$kinds = 'kind=once|birthday|segment|welcome|cart|purchase|referral_friend|referral_reward|popup';
+		$kinds = 'kind=once|birthday|segment|refill|welcome|cart|purchase|referral_friend|referral_reward|popup';
 		// phpcs:disable WordPress.Security.EscapeOutput
 		echo '<section class="sd-card" data-if="' . $kinds . '">' . Ui::toggle( 'c[sms][on]', $sms['on'], 'پیامک', Sms::ready() ? '' : 'سرویس پیامک هنوز وصل نیست؛ از «تنظیمات» وصلش کنید.' ) . '<div' . Ui::when( 'c[sms][on]=1' ) . '>' . Ui::seg( 'c[sms][mode]', array( 'text' => 'متن آزاد', 'pattern' => 'الگوی پنل پیامک' ), $sms['mode'] );
 		echo '<div class="sd-compose"' . Ui::when( 'c[sms][mode]=text' ) . '><div>' . Ui::area( 'c[sms][text]', $sms['text'], 6, array( 'data-sms' => 1, 'aria-label' => 'متن پیامک' ) ) . self::chips() . '</div><div class="sd-phone"><div class="sd-bubble" data-preview></div><small data-parts></small></div></div>';

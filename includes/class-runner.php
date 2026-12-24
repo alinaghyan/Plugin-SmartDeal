@@ -74,6 +74,7 @@ final class Runner {
 			}
 		}
 		Org_Auto::run();
+		Rewards::pay_due();
 		Gifts::kick();
 		Carts::scan();
 		Messages::kick();
@@ -139,6 +140,11 @@ final class Runner {
 		if ( ! $c || ! ( 'active' === $c['status'] || ( 'once' === $c['kind'] && 'finished' === $c['status'] ) ) ) {
 			return;
 		}
+		if ( 'refill' === $c['kind'] ) {
+			Refill::run( $c );
+			Messages::kick();
+			return;
+		}
 		[ $people, $next ] = Segments::page( self::audience( $c ), (int) $cursor, self::BATCH, self::kind_sql( $c ) );
 		$bdays             = 'birthday' === $c['kind'] ? self::birthdays( (int) $c['config']['trig']['days_before'] ) : array();
 		foreach ( $people as $p ) {
@@ -183,6 +189,9 @@ final class Runner {
 		if ( '' === $key ) {
 			return array( 'state' => 'unreachable' );
 		}
+		if ( empty( $opt['trusted'] ) && Abuse::blocked( $person ) ) {
+			return array( 'state' => 'blocked' );
+		}
 		$sms   = $cfg['sms']['on'] && '' !== $person['mobile'];
 		$email = $cfg['email']['on'] && '' !== $person['email'];
 		if ( ! $sms && ! $email && empty( $opt['contactless'] ) ) {
@@ -198,7 +207,7 @@ final class Runner {
 			return array( 'state' => 'exists', 'issue' => $have );
 		}
 		$max = (int) $cfg['coupon']['max_codes'];
-		if ( ! $have && $max && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE campaign_id = %d", $c['id'] ) ) >= $max ) {
+		if ( ! $have && $max && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE campaign_id = %d AND status <> 'control'", $c['id'] ) ) >= $max ) {
 			if ( 'active' === $c['status'] && 'public' !== $c['kind'] ) {
 				Campaigns::set_status( $c['id'], 'finished', 'سقف تعداد کد پر شد' ); // Codes already given stay valid.
 			}
@@ -228,6 +237,10 @@ final class Runner {
 				return $have ? array( 'state' => 'exists', 'issue' => $have ) : array( 'state' => 'error' );
 			}
 			$issue_id = (int) $wpdb->insert_id;
+		}
+		if ( empty( $opt['contactless'] ) && Lift::control( $c, $key ) ) { // Measured, not messaged.
+			$wpdb->update( $t, array( 'status' => 'control' ), array( 'id' => $issue_id ) );
+			return array( 'state' => 'control' );
 		}
 		$credit = 'credit' === $cfg['coupon']['type'] ? ( (float) ( $person['amount'] ?? 0 ) ?: (float) $cfg['coupon']['amount'] ) : 0.0;
 		$coupon_id = 0;

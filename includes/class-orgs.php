@@ -22,6 +22,7 @@ final class Orgs {
 	public const PERMS = array(
 		'کارکنان'       => array( 'members' => 'افزودن، ویرایش و حذف کارکنان', 'import' => 'ورود کارکنان با اکسل' ),
 		'اعتبار'        => array( 'buy' => 'خرید اعتبار با پرداخت آنلاین', 'account' => 'درخواست اعتبار به حساب (پرداخت بعدی)', 'give' => 'تقسیم اعتبار بین کارکنان', 'take' => 'پس گرفتن اعتبار خرج‌نشده', 'auto' => 'شارژ خودکار ماهانه', 'sms' => 'ارسال پیامک هنگام شارژ' ),
+		'پیش‌فاکتور'    => array( 'quote' => 'گرفتن پیش‌فاکتور و پرداخت آن با اعتبار یا آنلاین' ),
 		'کسر از حقوق'   => array( 'salary' => 'تعیین سقف خرید از حقوق هر نفر', 'approve' => 'تأیید یا رد خریدهای از حقوق' ),
 		'گزارش و مالی'  => array( 'reports' => 'دیدن گزارش مصرف', 'orders' => 'دیدن شماره و کالاهای هر خرید', 'export' => 'خروجی اکسل', 'bills' => 'دیدن و پرداخت صورت‌حساب', 'info' => 'ویرایش مشخصات حقوقی سازمان' ),
 	);
@@ -70,7 +71,7 @@ final class Orgs {
 
 	public static function default_config(): array {
 		return array(
-			'perms'      => array_fill_keys( array( 'members', 'import', 'buy', 'give', 'take', 'auto', 'approve', 'reports', 'export', 'bills', 'info' ), 1 ),
+			'perms'      => array_fill_keys( array( 'members', 'import', 'buy', 'quote', 'give', 'take', 'auto', 'approve', 'reports', 'export', 'bills', 'info' ), 1 ),
 			'limits'     => array_fill_keys( array_keys( self::LIMITS ), 0 ),
 			'billing'    => 'buy', // buy = credit taken on account; use = only what the staff spent of it.
 			'auto_ok'    => 0,     // On-account requests inside the line need no approval.

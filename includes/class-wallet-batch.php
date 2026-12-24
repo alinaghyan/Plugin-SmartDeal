@@ -178,6 +178,43 @@ final class Wallet_Batch {
 		return self::launch( $id, $n );
 	}
 
+	/**
+	 * One automatic change for one customer (a reward, or its return).
+	 *
+	 * @param float $amount negative = take back, never more than the balance
+	 * @return float what really moved, signed
+	 */
+	public static function single( int $uid, string $mobile, float $amount, string $dedupe, string $note, bool $sms ): float {
+		global $wpdb;
+		if ( abs( $amount ) < 0.001 || ( ! $uid && '' === $mobile ) ) {
+			return 0.0;
+		}
+		$op = $amount < 0 ? 'sub' : 'add';
+		$id = self::insert( array( 'op' => $op, 'source' => 'reward', 'company' => '', 'note' => $note ) );
+		$n  = (int) $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO ' . DB::t( 'wallet' ) . " (user_id, mobile, amount, type, status, batch_id, dedupe, note, actor, notify, created_at, updated_at) VALUES (%d, %s, %f, %s, 'queued', %d, %s, %s, 0, %d, %s, %s)", $uid, $uid ? '' : $mobile, abs( $amount ), 'sub' === $op ? 'deduct' : 'charge', $id, $dedupe, mb_substr( $note, 0, 180 ), $sms && $amount > 0 ? 1 : 0, Util::now(), Util::now() ) ); // phpcs:ignore
+		if ( ! $n ) {
+			$wpdb->delete( DB::t( 'wallet_batches' ), array( 'id' => $id ) );
+			return (float) $wpdb->get_var( $wpdb->prepare( 'SELECT amount FROM ' . DB::t( 'wallet' ) . " WHERE dedupe = %s AND status IN ('done','external')", $dedupe ) ); // phpcs:ignore -- done before.
+		}
+		$wpdb->update( DB::t( 'wallet_batches' ), array( 'people' => 1 ), array( 'id' => $id ) );
+		self::process( $id );
+		return (float) $wpdb->get_var( $wpdb->prepare( 'SELECT amount FROM ' . DB::t( 'wallet' ) . " WHERE batch_id = %d AND status IN ('done','external')", $id ) ); // phpcs:ignore
+	}
+
+	/** Organization credit in or out of one account's wallet. @return float what moved, signed */
+	public static function org_single( array $org, int $uid, float $amount, string $note, ?callable $before = null ): float {
+		global $wpdb;
+		$op = $amount < 0 ? 'sub' : 'add';
+		$id = self::insert( array( 'op' => $op, 'source' => 'org', 'company' => $org['info']['legal'] ?: $org['name'], 'org_id' => $org['id'], 'note' => $note ) );
+		if ( $before ) {
+			$before( $id );
+		}
+		$wpdb->insert( DB::t( 'wallet' ), array( 'user_id' => $uid, 'mobile' => Customers::user_mobile( $uid ), 'amount' => abs( $amount ), 'type' => 'sub' === $op ? 'deduct' : 'charge', 'status' => 'queued', 'batch_id' => $id, 'dedupe' => "b$id-1", 'note' => mb_substr( $note, 0, 180 ), 'actor' => get_current_user_id(), 'created_at' => Util::now(), 'updated_at' => Util::now() ) );
+		$wpdb->update( DB::t( 'wallet_batches' ), array( 'people' => 1 ), array( 'id' => $id ) );
+		self::process( $id );
+		return (float) $wpdb->get_var( $wpdb->prepare( 'SELECT amount FROM ' . DB::t( 'wallet' ) . " WHERE batch_id = %d AND status = 'done'", $id ) ); // phpcs:ignore
+	}
+
 	/** Take back what a batch gave, or give back what it took. Money already spent cannot be taken back. */
 	public static function undo( int $id ): int {
 		global $wpdb;

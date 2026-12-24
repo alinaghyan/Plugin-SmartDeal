@@ -18,6 +18,7 @@ final class Admin {
 		add_action( 'add_meta_boxes', array( Admin_Wallet::class, 'meta_box' ), 20, 2 );
 		add_action( 'wp_ajax_smartdeal_search', array( self::class, 'ajax_search' ) );
 		add_action( 'wp_ajax_smartdeal_audience', array( self::class, 'ajax_audience' ) );
+		add_action( 'wp_ajax_smartdeal_shield', array( self::class, 'ajax_shield' ) );
 		add_action( 'wp_ajax_smartdeal_test', array( self::class, 'ajax_test' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( SMARTDEAL_FILE ), static fn( $l ) => array_merge( array( '<a href="' . esc_url( self::url() ) . '">مدیریت</a>' ), (array) $l ) );
 	}
@@ -31,14 +32,16 @@ final class Admin {
 			'customers' => 'مشتریان',
 			'wallet'    => 'کیف پول',
 			'gifts'     => 'کارت هدیه',
+			'loyalty'   => 'باشگاه و کش‌بک',
 			'orgs'      => 'سازمان‌ها',
+			'guard'     => 'سود و هشدارها',
 			'calendar'  => 'تقویم',
 			'reports'   => 'گزارش',
 		);
 		if ( current_user_can( Plugin::CAP_SETTINGS ) ) {
 			$tabs['settings'] = 'تنظیمات';
 		} else {
-			unset( $tabs['wallet'], $tabs['orgs'], $tabs['gifts'] ); // Handing out money is for the shop's managers, not for campaign managers.
+			unset( $tabs['wallet'], $tabs['orgs'], $tabs['gifts'], $tabs['loyalty'], $tabs['guard'] ); // Handing out money is for the shop's managers, not for campaign managers.
 		}
 		// Parts the shop does not use stay out of the way; «تنظیمات» brings them back.
 		foreach ( array( 'popups' => 'popups_on', 'wallet' => 'wallet_on', 'gifts' => 'gifts_on', 'orgs' => 'orgs_on' ) as $tab => $key ) {
@@ -106,8 +109,9 @@ final class Admin {
 		$tab  = self::q( 'tab', 'dashboard' );
 		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'dashboard';
 		echo '<div class="sd" dir="rtl"><header class="sd-top"><div class="sd-brand">' . Ui::icon( 'tag' ) . '<div><h1>تخفیف هوشمند</h1><span>SmartDeal ' . esc_html( Util::fa( SMARTDEAL_VERSION ) ) . '</span></div></div><nav class="sd-tabs" aria-label="بخش‌های افزونه">'; // phpcs:ignore
+		$n = array( 'orgs' => Org_Signup::count(), 'guard' => Abuse::count() );
 		foreach ( $tabs as $k => $label ) {
-			echo '<a href="' . esc_url( self::url( array( 'tab' => $k ) ) ) . '"' . ( $k === $tab ? ' class="is-on" aria-current="page"' : '' ) . '>' . esc_html( $label . ( 'orgs' === $k && Org_Signup::count() ? ' (' . Util::num( Org_Signup::count() ) . ')' : '' ) ) . '</a>';
+			echo '<a href="' . esc_url( self::url( array( 'tab' => $k ) ) ) . '"' . ( $k === $tab ? ' class="is-on" aria-current="page"' : '' ) . '>' . esc_html( $label . ( ! empty( $n[ $k ] ) ? ' (' . Util::num( $n[ $k ] ) . ')' : '' ) ) . '</a>';
 		}
 		echo '</nav></header><hr class="wp-header-end">';
 		self::flashes();
@@ -127,6 +131,12 @@ final class Admin {
 				break;
 			case 'gifts':
 				Admin_Gifts::render();
+				break;
+			case 'loyalty':
+				Admin_Growth::loyalty();
+				break;
+			case 'guard':
+				Admin_Growth::guard();
 				break;
 			case 'orgs':
 				Admin_Orgs::render();
@@ -205,6 +215,7 @@ final class Admin {
 			} else {
 				Campaigns::set_status( $id, 'active' );
 				self::flash( 'کمپین فعال شد.' );
+				self::warn( $c );
 				return array( 'tab' => 'campaigns' );
 			}
 		} elseif ( 'active' === $c['status'] ) {
@@ -214,11 +225,49 @@ final class Admin {
 			} else {
 				Campaigns::set_status( $id, 'active', 'ویرایش' ); // Refreshes the schedule and the shared coupon.
 				self::flash( 'تغییرات ذخیره شد. کدهایی که قبلاً برای مشتریان صادر شده‌اند تغییر نمی‌کنند.' );
+				self::warn( $c );
 			}
 		} else {
 			self::flash( 'ذخیره شد.' );
+			self::warn( $c );
 		}
 		return array( 'tab' => 'campaigns', 'edit' => $id );
+	}
+
+	private static function warn( array $c ): void {
+		$w = Shield::words( $c );
+		if ( '' !== $w ) {
+			self::flash( $w, 'bad' );
+		}
+	}
+
+	private static function do_settings_loyalty( array $in ): array {
+		Admin_Growth::save_loyalty( $in );
+		return array( 'tab' => 'loyalty' );
+	}
+
+	private static function do_settings_refill( array $in ): array {
+		Admin_Growth::save_refill( $in );
+		return array( 'tab' => 'loyalty' );
+	}
+
+	private static function do_settings_guard( array $in ): array {
+		Admin_Growth::save_guard( $in );
+		return array( 'tab' => 'guard' );
+	}
+
+	private static function do_settings_flag( array $in ): array {
+		$to = sanitize_key( $in['to'] ?? '' );
+		self::flash( Abuse::decide( absint( $in['id'] ?? 0 ), $to ) ? ( 'blocked' === $to ? 'تخفیف این حساب‌ها بسته شد.' : 'ثبت شد. اگر جایزه‌ای نگه داشته شده بود، آزاد شد.' ) : 'پیدا نشد.' );
+		return array( 'tab' => 'guard' );
+	}
+
+	/** Shield check of the form as it is typed, before saving. */
+	public static function ajax_shield(): void {
+		self::ajax_guard();
+		parse_str( is_string( $_POST['form'] ?? null ) ? wp_unslash( $_POST['form'] ) : '', $in ); // phpcs:ignore -- cleaned by Campaigns::sanitize().
+		$kind = sanitize_key( $in['kind'] ?? 'once' );
+		wp_send_json_success( Shield::words( array( 'id' => absint( $in['id'] ?? 0 ), 'kind' => $kind, 'name' => '', 'coupon_id' => 0, 'config' => Campaigns::sanitize( is_array( $in['c'] ?? null ) ? $in['c'] : array(), $kind ) ) ) );
 	}
 
 	private static function do_campaign_status( array $in ): array {
@@ -772,8 +821,8 @@ final class Admin {
 		$s   = is_array( $in['s'] ?? null ) ? $in['s'] : array();
 		$out = array();
 		foreach ( $d as $k => $def ) {
-			if ( ! isset( $s[ $k ] ) && ( 0 === strpos( $k, 'gift_' ) ) ) {
-				continue; // Lives on the gift card page.
+			if ( ! isset( $s[ $k ] ) && preg_match( '/^(gift|cb|club|shield|refill|abuse)_|^shield$/', $k ) ) {
+				continue; // Lives on another page.
 			}
 			$v = $s[ $k ] ?? '';
 			if ( in_array( $k, array( 'sms_key', 'smtp_pass' ), true ) ) {

@@ -233,6 +233,16 @@
 		counter(form, function () {
 			return { id: form.dataset.campaign, kind: value(form, 'kind'), mode: value(form, 'c[audience][mode]'), groups: value(form, 'c[audience][groups]'), days_before: en(value(form, 'c[trig][days_before]')), cooldown: en(value(form, 'c[trig][cooldown]')), lists: $(form).find('[name="c[audience][lists][]"]:checked').map(function () { return this.value; }).get() };
 		});
+		var shield = form.querySelector('[data-shield]'), st, sn = 0;
+		if (shield) { // Tells which goods this discount would sell at a loss, while typing.
+			var ask = function () {
+				var n = ++sn;
+				$.post(A.ajax, { action: 'smartdeal_shield', nonce: A.nonce, form: $(form).serialize() }).done(function (r) { if (n === sn && r.success) { shield.textContent = r.data; shield.hidden = !r.data; } });
+			};
+			var soon = function (e) { if (e && e.target.name && !/^(kind|c\[(coupon|rules)\])/.test(e.target.name)) { return; } clearTimeout(st); st = setTimeout(ask, 700); };
+			form.addEventListener('input', soon); form.addEventListener('change', soon); $(form).on('change', '.sd-pick', function () { soon(); });
+			ask();
+		}
 		var label = form.querySelector('[data-count-label]');
 		var name = function () { label.textContent = { birthday: 'تولدهای این چند روز', segment: 'مشمول در اولین اجرا' }[value(form, 'kind')] || 'مخاطبان فعلی'; };
 		name(); form.addEventListener('change', name);

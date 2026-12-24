@@ -22,11 +22,13 @@ final class Campaigns {
 			'birthday'        => array( 'label' => 'تولد مشتری', 'desc' => 'هر سال، چند روز مانده به تولد' ),
 			'welcome'         => array( 'label' => 'خوشامدگویی', 'desc' => 'بعد از عضویت مشتری جدید' ),
 			'segment'         => array( 'label' => 'گروه خودکار مشتریان', 'desc' => 'هر روز بررسی می‌شود و هرکس وارد شرایط شد پیام می‌گیرد' ),
+			'refill'          => array( 'label' => 'یادآوری خرید دوباره', 'desc' => 'نزدیک تمام شدن کالای مصرفی که مشتری خریده' ),
 			'purchase'        => array( 'label' => 'بعد از خرید', 'desc' => 'چند روز پس از تکمیل سفارش' ),
 			'cart'            => array( 'label' => 'سبد رهاشده', 'desc' => 'وقتی مشتری سبد را رها می‌کند' ),
 			'referral_friend' => array( 'label' => 'هدیهٔ دوست معرفی‌شده', 'desc' => 'کد خرید اول برای کسی که با لینک معرفی می‌آید' ),
 			'referral_reward' => array( 'label' => 'جایزهٔ معرف', 'desc' => 'وقتی دوستِ معرفی‌شده اولین خریدش را کامل کرد' ),
 			'popup'           => array( 'label' => 'کد پاپ‌آپ', 'desc' => 'کدی که بازدیدکننده از پاپ‌آپ می‌گیرد' ),
+			'thanks'          => array( 'label' => 'کارت تشکر داخل بسته', 'desc' => 'کدهای کارت تشکر افزونهٔ فاکتور؛ مقدارش از همان افزونه می‌آید' ),
 			'bulk'            => array( 'label' => 'تولید انبوه کد', 'desc' => 'ساخت چند کد یک‌بارمصرف برای چاپ یا توزیع' ),
 		);
 	}
@@ -55,6 +57,8 @@ final class Campaigns {
 				'auto_owner'   => 0,
 				'popup_owner'  => 0,
 				'keep'         => 1,
+				'below_cost'   => 0,
+				'holdout'      => 0, // Percent of the audience that gets nothing, to measure the campaign.
 			),
 			'rules'    => array(
 				'min_amount'  => 0,
@@ -111,6 +115,7 @@ final class Campaigns {
 			'vip'       => array( 'name' => 'مشتریان ویژه', 'kind' => 'segment', 'icon' => 'crown', 'desc' => 'هرکس از سقف خرید گذشت', 'config' => array( 'trig' => array( 'cooldown' => 365 ), 'audience' => array( 'mode' => 'conditions', 'groups' => array( array( array( 'f' => 'spent', 'op' => 'gte', 'v' => 20000000, 'v2' => 0 ) ) ) ), 'coupon' => array( 'pattern' => 'VIP-######', 'amount' => 25, 'valid_days' => 30 ), 'sms' => $sms( "{first_name} عزیز، شما مشتری ویژهٔ {shop_name} هستید. {discount_amount} تخفیف اختصاصی: {coupon_code}\nتا {expiry_date}" ) ) ),
 			'cart'      => array( 'name' => 'بازیابی سبد رهاشده', 'kind' => 'cart', 'icon' => 'cart', 'desc' => 'پیام یک ساعت بعد از رها شدن سبد', 'config' => array( 'coupon' => array( 'pattern' => 'CART-######', 'valid_days' => 2 ), 'sms' => $sms( "{first_name} عزیز، سبد خریدتان هنوز منتظر شماست. با کد {coupon_code} {discount_amount} تخفیف بگیرید:\n{cart_link}" ) ) ),
 			'purchase'  => array( 'name' => 'تشکر بعد از خرید', 'kind' => 'purchase', 'icon' => 'bag', 'desc' => 'کد خرید بعدی، ۳ روز پس از تکمیل سفارش', 'config' => array( 'trig' => array( 'delay' => 4320, 'cooldown' => 30 ), 'coupon' => array( 'pattern' => 'NEXT-######', 'valid_days' => 30 ), 'sms' => $sms( "{first_name} عزیز، از خرید شما ممنونیم. {discount_amount} تخفیف خرید بعدی: {coupon_code}\nتا {expiry_date}" ) ) ),
+			'refill'    => array( 'name' => 'یادآوری خرید دوباره', 'kind' => 'refill', 'icon' => 'back', 'desc' => 'برای کالای مصرفی، چند روز پیش از تمام شدن', 'config' => array( 'trig' => array( 'days_before' => 3, 'cooldown' => 7 ), 'coupon' => array( 'mode' => 'none', 'type' => 'percent', 'amount' => 5, 'pattern' => 'BACK-######', 'valid_days' => 7 ), 'sms' => $sms( "{first_name} عزیز، {product_name} رو به تمام شدن است؟ خرید دوباره:\n{product_link}" ), 'email' => array( 'subject' => 'وقت خرید دوبارهٔ {product_name}', 'heading' => 'رو به تمام شدن است؟', 'body' => '{first_name} عزیز، {product_name} را مدتی پیش خریدید. برای خرید دوباره: {product_link}' ) ) ),
 			'friend'    => array( 'name' => 'معرفی دوستان: هدیهٔ دوست', 'kind' => 'referral_friend', 'icon' => 'users', 'desc' => 'تخفیف خرید اول برای دوست', 'config' => array( 'coupon' => array( 'pattern' => 'DOST-######', 'valid_days' => 14 ), 'rules' => array( 'first_order' => 1 ) ) ),
 			'reward'    => array( 'name' => 'معرفی دوستان: جایزهٔ معرف', 'kind' => 'referral_reward', 'icon' => 'gift', 'desc' => 'بعد از اولین خرید دوست', 'config' => array( 'coupon' => array( 'pattern' => 'GIFT-######', 'valid_days' => 60 ), 'sms' => $sms( "{first_name} عزیز، دوستی که معرفی کردید خرید کرد. جایزهٔ شما {discount_amount} تخفیف: {coupon_code}\nتا {expiry_date}" ) ) ),
 			'popup'     => array( 'name' => 'کد برای پاپ‌آپ', 'kind' => 'popup', 'icon' => 'window', 'desc' => 'بعد از ساخت، در پاپ‌آپ انتخابش کنید', 'config' => array( 'coupon' => array( 'pattern' => 'POP-######', 'valid_days' => 3 ) ) ),
@@ -310,6 +315,8 @@ final class Campaigns {
 			'auto_owner'   => 'unique' === $mode && 'bulk' !== $kind && ! empty( $in['coupon']['auto_owner'] ) ? 1 : 0,
 			'popup_owner'  => 'unique' === $mode && 'bulk' !== $kind && ! empty( $in['coupon']['popup_owner'] ) ? 1 : 0,
 			'keep'         => empty( $in['coupon']['keep'] ) ? 0 : 1,
+			'below_cost'   => empty( $in['coupon']['below_cost'] ) ? 0 : 1,
+			'holdout'      => in_array( $kind, Lift::KINDS, true ) ? $n( $g( 'coupon', 'holdout' ), 0, 50 ) : 0,
 		);
 		$r = is_array( $in['rules'] ?? null ) ? $in['rules'] : array();
 		foreach ( $d['rules'] as $k => $def ) {
@@ -402,7 +409,7 @@ final class Campaigns {
 		if ( in_array( $cfg['audience']['mode'], array( 'conditions', 'both' ), true ) && ! $cfg['audience']['groups'] ) {
 			$out[] = 'حداقل یک شرط برای مشتریان بگذارید، وگرنه پیام برای همه می‌رود.';
 		}
-		if ( in_array( $c['kind'], array( 'once', 'birthday', 'welcome', 'segment', 'cart', 'purchase', 'referral_reward' ), true ) && ! $cfg['sms']['on'] && ! $cfg['email']['on'] ) {
+		if ( in_array( $c['kind'], array( 'once', 'birthday', 'welcome', 'segment', 'refill', 'cart', 'purchase', 'referral_reward' ), true ) && ! $cfg['sms']['on'] && ! $cfg['email']['on'] ) {
 			$out[] = 'پیامک یا ایمیل را روشن کنید تا کد به دست مشتری برسد.';
 		}
 		if ( $cfg['sms']['on'] ) {
@@ -434,7 +441,7 @@ final class Campaigns {
 			}
 			return $at >= time() - HOUR_IN_SECONDS && ! $c['last_run'] ? $at : self::next_run( $c, $at );
 		}
-		if ( in_array( $c['kind'], array( 'birthday', 'segment' ), true ) ) {
+		if ( in_array( $c['kind'], array( 'birthday', 'segment', 'refill' ), true ) ) {
 			return max( time(), $s['start'] );
 		}
 		return 0;
@@ -443,7 +450,7 @@ final class Campaigns {
 	/** The run after $from, always in the future; 0 = no more runs. */
 	public static function next_run( array $c, int $from ): int {
 		$s = $c['config']['schedule'];
-		if ( in_array( $c['kind'], array( 'birthday', 'segment' ), true ) ) {
+		if ( in_array( $c['kind'], array( 'birthday', 'segment', 'refill' ), true ) ) {
 			return Util::day( time(), 1, (int) $s['hour'] );
 		}
 		if ( 'none' === $s['repeat'] ) {

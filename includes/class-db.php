@@ -10,8 +10,8 @@ namespace SmartDeal;
 defined( 'ABSPATH' ) || exit;
 
 final class DB {
-	public const VERSION = '1.5.0';
-	public const TABLES  = array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'messages', 'carts', 'optout', 'log' );
+	public const VERSION = '1.6.0';
+	public const TABLES  = array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'rewards', 'flags', 'org_quotes', 'messages', 'carts', 'optout', 'log' );
 
 	public static function t( string $name ): string {
 		global $wpdb;
@@ -104,6 +104,7 @@ CREATE TABLE {$t('customers')} (
   first_order datetime DEFAULT NULL,
   last_order datetime DEFAULT NULL,
   last_total decimal(26,4) NOT NULL DEFAULT 0,
+  blocked tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   KEY user_id (user_id),
   KEY mobile (mobile),
@@ -115,9 +116,16 @@ CREATE TABLE {$t('orders')} (
   order_id bigint(20) unsigned NOT NULL,
   customer_id bigint(20) unsigned NOT NULL,
   total decimal(26,4) NOT NULL DEFAULT 0,
+  profit decimal(26,4) DEFAULT NULL,
+  post varchar(32) NOT NULL DEFAULT '',
+  addr varchar(32) NOT NULL DEFAULT '',
+  dev varchar(32) NOT NULL DEFAULT '',
   paid_at datetime NOT NULL,
   PRIMARY KEY  (order_id),
-  KEY customer_id (customer_id,paid_at)
+  KEY customer_id (customer_id,paid_at),
+  KEY post (post),
+  KEY addr (addr),
+  KEY dev (dev)
 ) $c;
 CREATE TABLE {$t('order_items')} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -125,8 +133,10 @@ CREATE TABLE {$t('order_items')} (
   customer_id bigint(20) unsigned NOT NULL,
   product_id bigint(20) unsigned NOT NULL,
   variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  qty decimal(12,3) NOT NULL DEFAULT 1,
   PRIMARY KEY  (id),
   KEY order_id (order_id),
+  KEY product_id (product_id),
   KEY customer_product (customer_id,product_id)
 ) $c;
 CREATE TABLE {$t('issues')} (
@@ -353,6 +363,55 @@ CREATE TABLE {$t('gifts')} (
   KEY pack (pack),
   KEY buyer_id (buyer_id),
   KEY notify (notify,status)
+) $c;
+CREATE TABLE {$t('rewards')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  order_id bigint(20) unsigned NOT NULL,
+  user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  mobile varchar(20) NOT NULL DEFAULT '',
+  base decimal(26,4) NOT NULL DEFAULT 0,
+  amount decimal(26,4) NOT NULL DEFAULT 0,
+  given decimal(26,4) NOT NULL DEFAULT 0,
+  why varchar(190) NOT NULL DEFAULT '',
+  status varchar(10) NOT NULL DEFAULT 'wait',
+  due_at datetime DEFAULT NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY order_id (order_id),
+  KEY due (status,due_at),
+  KEY user_id (user_id)
+) $c;
+CREATE TABLE {$t('flags')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  fkey varchar(100) NOT NULL,
+  kind varchar(12) NOT NULL,
+  data longtext NOT NULL,
+  status varchar(10) NOT NULL DEFAULT 'new',
+  actor bigint(20) unsigned NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY fkey (fkey),
+  KEY status (status)
+) $c;
+CREATE TABLE {$t('org_quotes')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  org_id bigint(20) unsigned NOT NULL,
+  number varchar(60) NOT NULL DEFAULT '',
+  doc_id varchar(64) NOT NULL DEFAULT '',
+  data longtext NOT NULL,
+  total decimal(26,4) NOT NULL DEFAULT 0,
+  status varchar(10) NOT NULL DEFAULT 'ask',
+  asked_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  approved_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  valid_until datetime DEFAULT NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY org_id (org_id,status),
+  KEY order_id (order_id)
 ) $c;
 CREATE TABLE {$t('messages')} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

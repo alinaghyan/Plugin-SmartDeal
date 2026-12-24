@@ -133,6 +133,16 @@ final class Gifts {
 		return $pack;
 	}
 
+	/** Nameless pack of ready rows (invoice plugin's quick print). @return array[] cards in the same order */
+	public static function make_rows( array $rows, ?int $end = null ): array {
+		$pack = strtolower( wp_generate_password( 12, false ) );
+		$out  = array();
+		foreach ( $rows as $r ) {
+			$out[] = self::get( self::insert( array( 'amount' => round( (float) $r['amount'], wc_get_price_decimals() ) ) + self::clean( $r ) + array( 'pack' => $pack, 'expires_at' => $end ? Util::gmt( $end ) : self::expiry() ) ) );
+		}
+		return array_values( array_filter( $out ) );
+	}
+
 	/** @return true|\WP_Error */
 	public static function void( int $id ) {
 		global $wpdb;

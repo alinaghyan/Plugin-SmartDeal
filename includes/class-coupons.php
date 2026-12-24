@@ -129,10 +129,22 @@ final class Coupons {
 				'max_discount' => in_array( $cp['type'], array( 'none', 'credit' ), true ) ? 0 : $cp['max_discount'],
 				'credit'       => $credit,
 				'per_user'     => $cp['per_user'],
+				'below_cost'   => $cp['below_cost'],
 				'start'        => $c['config']['schedule']['start'],
 				'owner'        => $owner,
 			)
 		);
+	}
+
+	/** The campaign's coupon, never saved: for asking which products it covers. */
+	public static function probe( array $c ): \WC_Coupon {
+		static $made = array();
+		$key = md5( (string) wp_json_encode( array( $c['id'], $c['config']['coupon'], $c['config']['rules'] ) ) );
+		if ( ! isset( $made[ $key ] ) ) {
+			$made[ $key ] = new \WC_Coupon();
+			self::fill( $made[ $key ], array( 'id' => (int) $c['id'] ) + $c );
+		}
+		return $made[ $key ];
 	}
 
 	/** One-time code for one person ($person may be empty for bulk codes). */
@@ -189,6 +201,21 @@ final class Coupons {
 	private static function rules( $coupon ): array {
 		$r = $coupon instanceof \WC_Coupon ? $coupon->get_meta( self::META_RULES, true ) : array();
 		return is_array( $r ) ? $r : array();
+	}
+
+	/** Work out the cart as if only automatic discounts existed, then put everything back. */
+	public static function without_codes( callable $work ) {
+		$cart = WC()->cart;
+		$was  = $cart->get_applied_coupons();
+		$busy = self::$busy;
+		self::$busy = true;
+		$cart->set_applied_coupons( array_values( array_filter( $was, static fn( $code ) => (bool) self::auto_id( $code ) ) ) );
+		$cart->calculate_totals();
+		$out = $work( $cart );
+		$cart->set_applied_coupons( $was );
+		$cart->calculate_totals();
+		self::$busy = $busy;
+		return $out;
 	}
 
 	/** Remember which lines this coupon touches; amounts are worked out from them. */
@@ -312,6 +339,9 @@ final class Coupons {
 		}
 		if ( ! $known ) {
 			return '';
+		}
+		if ( empty( $r['credit'] ) && Abuse::blocked( $who ) ) { // Bought credit is their own money.
+			return 'این تخفیف برای حساب شما فعال نیست. برای پیگیری با فروشگاه تماس بگیرید.';
 		}
 		if ( ! empty( $r['first_order'] ) && Customers::paid_orders( $who['user_id'], $who['mobile'], $who['email'] ) > 0 ) {
 			return 'این تخفیف فقط برای اولین خرید است.';
@@ -463,6 +493,9 @@ final class Coupons {
 				break;
 			}
 			$room               = (int) round( wc_add_number_precision( $ctx['lines'][ $key ] ?? 0 ) - $value );
+			$item               = $diff > 0 ? Shield::item( (string) $key ) : null;
+			$left               = $item ? Shield::room( $item, $coupon ) : null; // What was already given here is counted in it.
+			$room               = null === $left ? $room : min( $room, (int) floor( wc_add_number_precision( $left ) ) );
 			$add                = $diff > 0 ? min( $diff, $room ) : max( $diff, -(int) $value );
 			$discounts[ $key ] += $add;
 			$diff              -= $add;

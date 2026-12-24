@@ -31,6 +31,8 @@ final class Messages {
 			'occasion'         => 'مناسبت',
 			'card_message'     => 'پیام کارت',
 			'cart_link'        => 'لینک سبد رهاشده',
+			'product_name'     => 'کالای رو به اتمام',
+			'product_link'     => 'لینک کالای رو به اتمام',
 			'unsubscribe_link' => 'لینک لغو دریافت',
 		);
 	}
@@ -164,11 +166,13 @@ final class Messages {
 			self::render( $e['subject'], $vars ),
 			self::render( $e['heading'], $vars ),
 			self::render( $e['body'], array_map( 'esc_html', $vars ) ),
-			array( 'code' => $vars['coupon_code'], 'expiry' => $issue['expires_at'] ? $vars['expiry_date'] : '', 'link' => $vars['cart_link'] ?: $vars['coupon_link'], 'unsubscribe' => $vars['unsubscribe_link'] )
+			array( 'code' => $vars['coupon_code'], 'expiry' => $issue['expires_at'] ? $vars['expiry_date'] : '', 'link' => $vars['cart_link'] ?: ( '' === $vars['coupon_code'] && $vars['product_link'] ? $vars['product_link'] : $vars['coupon_link'] ), 'unsubscribe' => $vars['unsubscribe_link'] )
 		);
 	}
 
 	public static function values( array $c, array $issue, string $to ): array {
+		$goods = Refill::words( (string) $issue['context'] );
+		$goods = 'refill' === $c['kind'] && '' === $goods[0] ? array( 'نام کالا', home_url( '/' ) ) : $goods; // Test message.
 		return array(
 			'first_name'       => $issue['first_name'] ?: 'دوست',
 			'last_name'        => $issue['last_name'],
@@ -180,6 +184,8 @@ final class Messages {
 			'occasion'         => $c['config']['card']['occasion'],
 			'card_message'     => $c['config']['card']['message'],
 			'cart_link'        => 0 === strpos( (string) $issue['context'], 'cart:' ) ? Carts::url( substr( $issue['context'], 5 ) ) : '',
+			'product_name'     => $goods[0],
+			'product_link'     => $goods[1],
 			'unsubscribe_link' => self::optout_url( $to ),
 		);
 	}

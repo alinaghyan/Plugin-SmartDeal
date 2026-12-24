@@ -13,6 +13,7 @@
 		i.addEventListener('blur', f);
 		f();
 	});
+	document.addEventListener('submit', function (e) { if (e.target.dataset.sure && !window.confirm(e.target.dataset.sure)) { e.preventDefault(); } });
 	document.addEventListener('click', function (e) {
 		var o = e.target.closest('[data-open]'), d;
 		if (o && (d = document.getElementById(o.dataset.open))) { d.showModal(); var i = d.querySelector('input:not([type=hidden])'); if (i) { i.focus(); } }

@@ -120,6 +120,18 @@ final class Org_Panel {
 		if ( 'print' === self::q( 'v' ) ) {
 			self::print_bill( $org );
 		}
+		if ( 'quoteprint' === self::q( 'v' ) ) {
+			$q = self::quote( $org, absint( self::q( 'id' ) ) );
+			if ( ! $q || 'ask' === $q['status'] ) {
+				Org_View::message( $org, 'پیش‌فاکتور هنوز صادر نشده است', 'بعد از تأیید مدیر سازمان می‌توانید چاپش کنید.', 404 );
+			}
+			$html = Org_Quotes::studio_html( $q );
+			if ( '' === $html ) {
+				Org_View::quote_paper( $org, $q );
+			}
+			echo $html; // phpcs:ignore -- escaped inside the invoice plugin's renderer.
+			exit;
+		}
 		if ( 'consent' === self::q( 'v' ) ) {
 			$c = Consent::of_order( absint( self::q( 'id' ) ) );
 			if ( ! $c || (int) $c['org_id'] !== $org['id'] || ! ( Orgs::can( $org, 'reports' ) || Orgs::can( $org, 'approve' ) ) ) {
@@ -156,6 +168,42 @@ final class Org_Panel {
 		Org_View::join( $old, $err );
 	}
 
+	public static function quote( array $org, int $id ): ?array {
+		$q = Org_Quotes::get( $id );
+		return $q && $q['org_id'] === $org['id'] && ! empty( $org['config']['perms']['quote'] ) ? $q : null;
+	}
+
+	private static function do_quote_ok( array $org, array $in ): array {
+		$q  = self::quote( $org, absint( $in['id'] ?? 0 ) );
+		$ok = $q && Org_Quotes::approve( $org, $q['id'], get_current_user_id() );
+		return array( 'quote', array( 'id' => $q['id'] ?? 0 ), $ok ? 'پیش‌فاکتور صادر شد. حالا می‌توانید بپردازید.' : new \WP_Error( 'org', 'این درخواست دیگر منتظر تأیید نیست.' ) );
+	}
+
+	private static function do_quote_void( array $org, array $in ): array {
+		$q = self::quote( $org, absint( $in['id'] ?? 0 ) );
+		return array( 'quotes', array(), $q && Org_Quotes::void( $org, $q['id'] ) ? 'لغو شد.' : new \WP_Error( 'org', 'این پیش‌فاکتور قابل لغو نیست.' ) );
+	}
+
+	private static function do_quote_online( array $org, array $in ) {
+		$q   = self::quote( $org, absint( $in['id'] ?? 0 ) );
+		$url = $q ? Org_Quotes::pay_online( $org, $q, get_current_user_id() ) : new \WP_Error( 'org', 'پیش‌فاکتور پیدا نشد.' );
+		return is_wp_error( $url ) ? array( 'quote', array( 'id' => $q['id'] ?? 0 ), $url ) : $url;
+	}
+
+	private static function do_quote_credit( array $org, array $in ): array {
+		$q  = self::quote( $org, absint( $in['id'] ?? 0 ) );
+		$ok = $q ? Org_Quotes::pay_credit( $org, $q, get_current_user_id() ) : new \WP_Error( 'org', 'پیش‌فاکتور پیدا نشد.' );
+		return array( 'quote', array( 'id' => $q['id'] ?? 0 ), is_wp_error( $ok ) ? $ok : 'با اعتبار سازمان پرداخت شد و سفارش ثبت شد.' );
+	}
+
+	private static function do_quote_cart( array $org, array $in ) {
+		$q = self::quote( $org, absint( $in['id'] ?? 0 ) );
+		if ( $q && ! WC()->cart ) {
+			wc_load_cart();
+		}
+		return $q && Org_Quotes::to_cart( $q ) ? wc_get_cart_url() : array( 'quote', array( 'id' => $q['id'] ?? 0 ), new \WP_Error( 'org', 'هیچ‌کدام از این کالاها الان موجود نیست.' ) );
+	}
+
 	private static function print_bill( array $org ): void {
 		$b = Org_Bills::get( absint( self::q( 'id' ) ) );
 		if ( ! $b || (int) $b['org_id'] !== $org['id'] || ! Orgs::can( $org, 'bills' ) ) {
@@ -185,7 +233,7 @@ final class Org_Panel {
 	/* ---------- actions ---------- */
 
 	/** action => permission it needs */
-	private const ACTIONS = array( 'member_save' => 'members', 'member_remove' => 'members', 'import_file' => 'import', 'import_run' => 'import', 'sample' => 'import', 'buy' => 'buy', 'ask' => 'account', 'give' => 'give', 'take' => 'take', 'auto' => 'auto', 'caps' => 'salary', 'decide' => 'approve', 'pay' => 'bills', 'info' => 'info', 'export' => 'export' );
+	private const ACTIONS = array( 'member_save' => 'members', 'member_remove' => 'members', 'import_file' => 'import', 'import_run' => 'import', 'sample' => 'import', 'buy' => 'buy', 'ask' => 'account', 'give' => 'give', 'take' => 'take', 'auto' => 'auto', 'caps' => 'salary', 'decide' => 'approve', 'pay' => 'bills', 'info' => 'info', 'quote_ok' => 'quote', 'quote_void' => 'quote', 'quote_online' => 'quote', 'quote_credit' => 'quote', 'quote_cart' => 'quote', 'export' => 'export' );
 
 	private static function handle( array $org ): void {
 		$in = wp_unslash( $_POST ); // phpcs:ignore

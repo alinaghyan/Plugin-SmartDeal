@@ -55,6 +55,9 @@ final class Org_Bills {
 		foreach ( Orgs::members( $org ) as $m ) {
 			$people[ $m['mobile'] ] = array( 'name' => Orgs::name( $m ), 'code' => $m['code'], 'dept' => $m['dept'], 'used' => 0.0, 'orders' => 0, 'salary' => 0.0 );
 		}
+		foreach ( Orgs::managers( $org['id'] ) as $u ) { // Paid pre-invoices are booked on the manager.
+			$people[ Customers::user_mobile( $u->ID ) ] ??= array( 'name' => $u->display_name, 'code' => '', 'dept' => 'مدیر سازمان', 'used' => 0.0, 'orders' => 0, 'salary' => 0.0 );
+		}
 		$blank = array( 'name' => 'خارج‌شده از فهرست', 'code' => '', 'dept' => '', 'used' => 0.0, 'orders' => 0, 'salary' => 0.0 );
 		foreach ( Org_Credit::uses( $org, $from, $to ) as $u ) {
 			$people[ $u['mobile'] ]           ??= $blank;
