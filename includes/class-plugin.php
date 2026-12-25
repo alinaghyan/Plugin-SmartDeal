@@ -77,6 +77,8 @@ final class Plugin {
 		Org_Quotes::init();
 		Shield::init();
 		Rewards::init();
+		Points::init();
+		Wheel::init();
 		Refill::init();
 		Abuse::init();
 		Studio::init();

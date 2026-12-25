@@ -107,7 +107,7 @@ final class Admin_Campaigns {
 		if ( $fixed ) {
 			echo Ui::field( 'نوع', '<input type="hidden" name="kind" value="' . esc_attr( $c['kind'] ) . '"><p class="sd-static">' . esc_html( $kinds[ $c['kind'] ]['label'] ) . '</p>' );
 		} else {
-			echo Ui::field( 'نوع', Ui::select( 'kind', array_map( static fn( $k ) => $k['label'], 'thanks' === $c['kind'] ? $kinds : array_diff_key( $kinds, array( 'thanks' => 1 ) ) ), $c['kind'] ) );
+			echo Ui::field( 'نوع', Ui::select( 'kind', array_map( static fn( $k ) => $k['label'], in_array( $c['kind'], array( 'thanks', 'wheel' ), true ) ? $kinds : array_diff_key( $kinds, array( 'thanks' => 1, 'wheel' => 1 ) ) ), $c['kind'] ) );
 		}
 		echo '</div></section>';
 

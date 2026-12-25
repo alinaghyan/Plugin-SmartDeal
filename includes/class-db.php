@@ -10,8 +10,8 @@ namespace SmartDeal;
 defined( 'ABSPATH' ) || exit;
 
 final class DB {
-	public const VERSION = '1.6.0';
-	public const TABLES  = array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'rewards', 'flags', 'org_quotes', 'messages', 'carts', 'optout', 'log' );
+	public const VERSION = '1.7.0';
+	public const TABLES  = array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'rewards', 'points', 'spins', 'flags', 'org_quotes', 'messages', 'carts', 'optout', 'log' );
 
 	public static function t( string $name ): string {
 		global $wpdb;
@@ -381,6 +381,38 @@ CREATE TABLE {$t('rewards')} (
   UNIQUE KEY order_id (order_id),
   KEY due (status,due_at),
   KEY user_id (user_id)
+) $c;
+CREATE TABLE {$t('points')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  delta int(11) NOT NULL DEFAULT 0,
+  type varchar(10) NOT NULL DEFAULT '',
+  dedupe varchar(100) NOT NULL DEFAULT '',
+  note varchar(190) NOT NULL DEFAULT '',
+  order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  actor bigint(20) unsigned NOT NULL DEFAULT 0,
+  due_at datetime NOT NULL,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY dedupe (dedupe),
+  KEY user_due (user_id,due_at),
+  KEY order_id (order_id)
+) $c;
+CREATE TABLE {$t('spins')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  prize varchar(20) NOT NULL DEFAULT '',
+  label varchar(60) NOT NULL DEFAULT '',
+  type varchar(10) NOT NULL DEFAULT '',
+  value decimal(26,4) NOT NULL DEFAULT 0,
+  via varchar(10) NOT NULL DEFAULT '',
+  code varchar(60) NOT NULL DEFAULT '',
+  dedupe varchar(100) NOT NULL DEFAULT '',
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY dedupe (dedupe),
+  KEY user_id (user_id,created_at),
+  KEY prize (prize)
 ) $c;
 CREATE TABLE {$t('flags')} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

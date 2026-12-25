@@ -32,7 +32,8 @@ final class Admin {
 			'customers' => 'مشتریان',
 			'wallet'    => 'کیف پول',
 			'gifts'     => 'کارت هدیه',
-			'loyalty'   => 'باشگاه و کش‌بک',
+			'loyalty'   => 'باشگاه و امتیاز',
+			'wheel'     => 'گردونهٔ شانس',
 			'orgs'      => 'سازمان‌ها',
 			'guard'     => 'سود و هشدارها',
 			'calendar'  => 'تقویم',
@@ -41,7 +42,7 @@ final class Admin {
 		if ( current_user_can( Plugin::CAP_SETTINGS ) ) {
 			$tabs['settings'] = 'تنظیمات';
 		} else {
-			unset( $tabs['wallet'], $tabs['orgs'], $tabs['gifts'], $tabs['loyalty'], $tabs['guard'] ); // Handing out money is for the shop's managers, not for campaign managers.
+			unset( $tabs['wallet'], $tabs['orgs'], $tabs['gifts'], $tabs['loyalty'], $tabs['wheel'], $tabs['guard'] ); // Handing out money is for the shop's managers, not for campaign managers.
 		}
 		// Parts the shop does not use stay out of the way; «تنظیمات» brings them back.
 		foreach ( array( 'popups' => 'popups_on', 'wallet' => 'wallet_on', 'gifts' => 'gifts_on', 'orgs' => 'orgs_on' ) as $tab => $key ) {
@@ -134,6 +135,9 @@ final class Admin {
 				break;
 			case 'loyalty':
 				Admin_Growth::loyalty();
+				break;
+			case 'wheel':
+				Admin_Points::wheel();
 				break;
 			case 'guard':
 				Admin_Growth::guard();
@@ -244,6 +248,16 @@ final class Admin {
 	private static function do_settings_loyalty( array $in ): array {
 		Admin_Growth::save_loyalty( $in );
 		return array( 'tab' => 'loyalty' );
+	}
+
+	private static function do_settings_points( array $in ): array {
+		Admin_Points::give( $in );
+		return array( 'tab' => 'loyalty' );
+	}
+
+	private static function do_settings_wheel( array $in ): array {
+		Admin_Points::save_wheel( $in );
+		return array( 'tab' => 'wheel' );
 	}
 
 	private static function do_settings_refill( array $in ): array {
@@ -821,7 +835,7 @@ final class Admin {
 		$s   = is_array( $in['s'] ?? null ) ? $in['s'] : array();
 		$out = array();
 		foreach ( $d as $k => $def ) {
-			if ( ! isset( $s[ $k ] ) && preg_match( '/^(gift|cb|club|shield|refill|abuse)_|^shield$/', $k ) ) {
+			if ( ! isset( $s[ $k ] ) && preg_match( '/^(gift|cb|club|pt|wh|shield|refill|abuse)_|^shield$/', $k ) ) {
 				continue; // Lives on another page.
 			}
 			$v = $s[ $k ] ?? '';

@@ -23,7 +23,7 @@ final class Rewards {
 		add_action( 'smartdeal_level_up', array( self::class, 'level_sms' ), 10, 2 );
 		add_action( 'init', static fn() => add_rewrite_endpoint( self::ENDPOINT, EP_ROOT | EP_PAGES ) );
 		add_filter( 'woocommerce_get_query_vars', static fn( $v ) => (array) $v + array( self::ENDPOINT => self::ENDPOINT ) );
-		if ( ! self::on() ) {
+		if ( ! self::visible() ) {
 			return;
 		}
 		add_action( 'woocommerce_cart_totals_after_order_total', array( self::class, 'row' ) );
@@ -44,6 +44,11 @@ final class Rewards {
 
 	public static function on(): bool {
 		return self::cashback() || self::club();
+	}
+
+	/** The club page and the line under the cart total. */
+	public static function visible(): bool {
+		return self::on() || Points::on();
 	}
 
 	/* ---------- rules ---------- */
@@ -196,9 +201,17 @@ final class Rewards {
 
 	/** @return array{goods:float,base:float,amount:float,why:string} */
 	public static function of_order( \WC_Order $order ): array {
-		$none = array( 'goods' => 0.0, 'base' => 0.0, 'amount' => 0.0, 'why' => '' );
-		if ( ! self::on() || self::skips( $order ) ) {
-			return $none;
+		if ( ! self::on() ) {
+			return array( 'goods' => 0.0, 'base' => 0.0, 'amount' => 0.0, 'why' => '' );
+		}
+		$b = self::base( $order );
+		return $b + self::worth( $b['goods'], $b['base'], self::level( (int) $order->get_customer_id(), $order->get_id() ) );
+	}
+
+	/** What counts for cashback and points: goods after discounts and refunds. @return array{goods:float,base:float} */
+	public static function base( \WC_Order $order ): array {
+		if ( self::skips( $order ) ) {
+			return array( 'goods' => 0.0, 'base' => 0.0 );
 		}
 		$goods = 0.0;
 		foreach ( $order->get_items() as $item ) {
@@ -215,8 +228,7 @@ final class Rewards {
 			}
 		}
 		[ $goods, $base ] = self::split( $paid, max( 0.0, $goods - max( 0.0, $loose ) ), Wallet::on_order( $order ) );
-		$uid = (int) $order->get_customer_id();
-		return array( 'goods' => $goods, 'base' => $base ) + self::worth( $goods, $base, self::level( $uid, $order->get_id() ) );
+		return array( 'goods' => $goods, 'base' => $base );
 	}
 
 	/* ---------- the order's life ---------- */
@@ -375,7 +387,7 @@ final class Rewards {
 	public static function sentence(): string {
 		$cart = WC()->cart;
 		$uid  = get_current_user_id();
-		if ( ! $cart || $cart->is_empty() || ! self::on() || ( ! Util::get( 'cb_coupon' ) && $cart->get_applied_coupons() ) || ( $uid && Abuse::blocked( Customers::person( $uid ) ) ) ) {
+		if ( ! $cart || $cart->is_empty() || ! self::visible() || ( ! Util::get( 'cb_coupon' ) && $cart->get_applied_coupons() ) || ( $uid && Abuse::blocked( Customers::person( $uid ) ) ) ) {
 			return '';
 		}
 		$goods  = 0.0;
@@ -394,7 +406,8 @@ final class Rewards {
 		}
 		[ $goods, $base ] = self::split( $all, $goods, $wallet );
 		$now  = self::worth( $goods, $base, self::level( $uid ) );
-		$text = $now['amount'] > 0 ? 'با این خرید ' . Util::price( $now['amount'] ) . ' به کیف پولتان برمی‌گردد.' : '';
+		$pts  = $uid ? Points::worth( $base ) : 0;
+		$text = $now['amount'] > 0 ? 'با این خرید ' . Util::price( $now['amount'] ) . ' به کیف پولتان برمی‌گردد' . ( $pts ? ' و ' . Util::num( $pts ) . ' امتیاز می‌گیرید' : '' ) . '.' : ( $pts ? 'با این خرید ' . Util::num( $pts ) . ' امتیاز می‌گیرید.' : '' );
 		foreach ( self::cashback() ? self::steps() : array() as $s ) {
 			if ( $goods > 0 && $s[0] > $goods ) {
 				$next = self::worth( (float) $s[0], (float) $s[0], self::level( $uid ) );
@@ -423,7 +436,7 @@ final class Rewards {
 	}
 
 	public static function title(): string {
-		return self::club() ? 'باشگاه مشتریان' : 'کش‌بک';
+		return self::club() ? 'باشگاه مشتریان' : ( Points::on() ? 'امتیاز و پاداش' : 'کش‌بک' );
 	}
 
 	public static function menu( $items ) {
@@ -460,6 +473,12 @@ final class Rewards {
 			}
 			echo '</ol><small>' . esc_html( $months ? 'خریدهای ' . Util::num( $months ) . ' ماه گذشته حساب می‌شود.' : 'همهٔ خریدهای شما حساب می‌شود.' ) . '</small></section>';
 		}
+		if ( Points::on() ) {
+			Points::section( $uid );
+		}
+		if ( ! self::on() ) {
+			return;
+		}
 		if ( self::cashback() ) {
 			echo '<ul class="smartdeal-steps">';
 			foreach ( self::steps() as $s ) {
@@ -468,6 +487,9 @@ final class Rewards {
 			echo '</ul>';
 		}
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . DB::t( 'rewards' ) . " WHERE user_id = %d AND (amount > 0) ORDER BY id DESC LIMIT 30", $uid ), ARRAY_A ); // phpcs:ignore
+		if ( ! $rows && Points::on() ) {
+			return;
+		}
 		if ( ! $rows ) {
 			echo '<p class="woocommerce-info">هنوز پاداشی ندارید. بعد از اولین خرید اینجا دیده می‌شود.</p>';
 			return;

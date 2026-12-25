@@ -82,6 +82,7 @@ final class Runner {
 			set_transient( 'smartdeal_daily', 1, DAY_IN_SECONDS );
 			Coupons::cleanup();
 			Carts::cleanup();
+			Points::expire();
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . DB::t( 'log' ) . ' WHERE created_at < %s', Util::now( -YEAR_IN_SECONDS ) ) ); // phpcs:ignore
 		}
 		Messages::check_delivery();

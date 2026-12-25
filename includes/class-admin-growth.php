@@ -45,8 +45,12 @@ final class Admin_Growth {
 		}
 		echo '</div><button type="button" class="sd-btn is-small" data-add-tier>افزودن سطح</button><br><br><div class="sd-row">' . Ui::field( 'خرید کدام مدت حساب شود', Ui::num( 'club_months', $s['club_months'], 'ماه گذشته' ), 'خالی = از ابتدا. با مدت محدود، سطح کسی که خرید نکند پایین می‌آید.' ) . Ui::field( 'اگر کش‌بک هم روشن باشد', Ui::select( 'club_mode', array( 'max' => 'هرکدام بیشتر بود', 'sum' => 'هر دو با هم' ), $s['club_mode'] ) ) . Ui::field( 'پیامک رسیدن به سطح تازه', Ui::area( 'club_sms', $s['club_sms'], 2, array( 'placeholder' => '{first_name} عزیز، به سطح {level} رسیدید. از این به بعد {percent}٪ هر خرید به کیف پولتان برمی‌گردد. {shop_name}' ) ), 'خالی = پیامکی نمی‌رود. متغیرها: {first_name} {level} {percent} {shop_name}', '', 'is-wide' ) . '</div></div></section>';
 
+		Admin_Points::fields( $s );
 		echo '<section class="sd-card"><h3>قاعده‌های مشترک</h3><div class="sd-row">' . Ui::field( 'چند روز بعد از تکمیل سفارش واریز شود', Ui::num( 'cb_delay', $s['cb_delay'], 'روز' ), 'به اندازهٔ مهلت مرجوعی بگذارید. خالی = همان لحظه.' ) . Ui::field( 'این دسته‌ها حساب نشوند', Ui::picker( 'cb_ex_cats', 'product_cat', (array) json_decode( (string) $s['cb_ex_cats'], true ) ), 'مثلاً کالای کم‌سود' ) . '</div><div class="sd-toggles">' . Ui::toggle( 'cb_coupon', $s['cb_coupon'], 'خریدی که کد تخفیف دارد هم پاداش بگیرد' ) . Ui::toggle( 'cb_wallet', $s['cb_wallet'], 'بخشی که با کیف پول پرداخت شده هم پاداش بگیرد', 'خاموش بماند تا از پاداش، پاداش ساخته نشود.' ) . Ui::toggle( 'cb_sms', $s['cb_sms'], 'بعد از واریز پیامک برود', 'متنش همان «پیامک شارژ و کسر» در تنظیمات کیف پول است.' ) . '</div><p class="sd-hint">با لغو یا استرداد سفارش، پاداش آن هم از کیف پول کم می‌شود. واریز فقط برای سفارش «تکمیل‌شده» انجام می‌شود.</p><button class="sd-btn is-main">ذخیره</button></section></form>';
 
+		if ( Points::on() ) {
+			Admin_Points::points();
+		}
 		self::refill();
 		self::recent();
 		// phpcs:enable
@@ -105,7 +109,8 @@ final class Admin_Growth {
 			'club_mode'   => 'sum' === ( $in['club_mode'] ?? '' ) ? 'sum' : 'max',
 			'club_sms'    => mb_substr( sanitize_textarea_field( is_string( $in['club_sms'] ?? null ) ? $in['club_sms'] : '' ), 0, 500 ),
 		);
-		if ( $data['cb_on'] || $data['club_on'] ) {
+		$data += Admin_Points::posted( $in );
+		if ( $data['cb_on'] || $data['club_on'] || ( $data['pt_on'] && $data['pt_value'] > 0 ) ) {
 			$data['wallet_on'] = 1;
 		}
 		Util::save_settings( $data );

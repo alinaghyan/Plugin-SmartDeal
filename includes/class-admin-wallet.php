@@ -129,7 +129,7 @@ final class Admin_Wallet {
 
 	private static function batches(): void {
 		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT * FROM ' . DB::t( 'wallet_batches' ) . " WHERE source <> 'reward' ORDER BY id DESC LIMIT 12", ARRAY_A ); // phpcs:ignore
+		$rows = $wpdb->get_results( 'SELECT * FROM ' . DB::t( 'wallet_batches' ) . " WHERE source NOT IN ('reward','points','wheel','affiliate') ORDER BY id DESC LIMIT 12", ARRAY_A ); // phpcs:ignore
 		if ( ! $rows ) {
 			echo '<p class="sd-empty">هنوز شارژ یا کسری انجام نشده است.</p>';
 			return;

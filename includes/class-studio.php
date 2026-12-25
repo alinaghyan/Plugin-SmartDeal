@@ -20,7 +20,7 @@ final class Studio {
 	}
 
 	/** Campaign that collects these codes, made on first use and kept equal to the given numbers. */
-	private static function campaign( string $option, string $name, string $kind, array $coupon, array $rules = array() ): ?array {
+	public static function campaign( string $option, string $name, string $kind, array $coupon, array $rules = array() ): ?array {
 		$c = Campaigns::get( (int) get_option( $option ) );
 		if ( ! $c ) {
 			$cfg = Campaigns::merge( Campaigns::defaults(), array( 'coupon' => $coupon, 'rules' => $rules ) );

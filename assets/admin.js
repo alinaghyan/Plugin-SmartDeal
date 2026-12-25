@@ -60,11 +60,25 @@
 	});
 	$root.on('click', '[data-add-tier]', function () {
 		var $rows = $(this).prev('.sd-tierrows'), $new = $rows.children().last().clone();
-		$new.find('input').val(''); $rows.append($new); $new.find('input').first().trigger('focus');
+		$new.find('input').val(''); $new.find('small').remove(); $rows.append($new); $new.find('input:visible').first().trigger('focus');
+		prizes();
 	});
+	/* Lucky wheel rows: a blank prize has no value; chances are shown as a share of all. */
+	function prizes() {
+		var $r = $root.find('[data-prize]'), sum = 0;
+		function w(row) { return parseFloat(en($(row).find('[name="wh_weight[]"]').val() || '').replace(/[^\d.]/g, '')) || 0; }
+		$r.each(function () { sum += w(this); });
+		$r.each(function () {
+			$(this).find('[name="wh_value[]"]').css('visibility', $(this).find('select').val() === 'none' ? 'hidden' : '');
+			$(this).find('.sd-odds').text((sum ? Math.round(w(this) / sum * 1000) / 10 : 0).toLocaleString('fa-IR') + '٪');
+		});
+	}
+	prizes();
+	$root.on('input change', '[data-prize]', prizes);
 	$root.on('click', '.sd-tier .sd-x', function () {
 		var $t = $(this).closest('.sd-tier');
 		if ($t.siblings().length) { $t.remove(); } else { $t.find('input').val(''); }
+		prizes();
 	});
 	$root.on('change', '[data-occasion]', function () {
 		if (this.value) { $(this.form).find('[name="' + this.dataset.occasion + '"]').val(this.value).trigger('change'); }

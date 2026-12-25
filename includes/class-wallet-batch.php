@@ -184,13 +184,13 @@ final class Wallet_Batch {
 	 * @param float $amount negative = take back, never more than the balance
 	 * @return float what really moved, signed
 	 */
-	public static function single( int $uid, string $mobile, float $amount, string $dedupe, string $note, bool $sms ): float {
+	public static function single( int $uid, string $mobile, float $amount, string $dedupe, string $note, bool $sms, string $source = 'reward' ): float {
 		global $wpdb;
 		if ( abs( $amount ) < 0.001 || ( ! $uid && '' === $mobile ) ) {
 			return 0.0;
 		}
 		$op = $amount < 0 ? 'sub' : 'add';
-		$id = self::insert( array( 'op' => $op, 'source' => 'reward', 'company' => '', 'note' => $note ) );
+		$id = self::insert( array( 'op' => $op, 'source' => $source, 'company' => '', 'note' => $note ) );
 		$n  = (int) $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO ' . DB::t( 'wallet' ) . " (user_id, mobile, amount, type, status, batch_id, dedupe, note, actor, notify, created_at, updated_at) VALUES (%d, %s, %f, %s, 'queued', %d, %s, %s, 0, %d, %s, %s)", $uid, $uid ? '' : $mobile, abs( $amount ), 'sub' === $op ? 'deduct' : 'charge', $id, $dedupe, mb_substr( $note, 0, 180 ), $sms && $amount > 0 ? 1 : 0, Util::now(), Util::now() ) ); // phpcs:ignore
 		if ( ! $n ) {
 			$wpdb->delete( DB::t( 'wallet_batches' ), array( 'id' => $id ) );

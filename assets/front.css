@@ -81,3 +81,33 @@ p.smartdeal-back{margin:0 0 1.25em;padding:.9em 1.1em;border:1px solid rgba(0,0,
 .sdp__time{margin:0 0 14px;font-size:14px;font-weight:700;color:var(--sdp);font-variant-numeric:tabular-nums}
 .sdp__hp{position:absolute;left:-9999px}
 @media (prefers-reduced-motion:reduce){.sdp__box{animation:none}}
+
+.smartdeal-redeem{margin:0 0 1em}
+.smartdeal-redeem>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.smartdeal-redeem .input-text{width:10em;text-align:center}
+.smartdeal-ways{margin:0;padding-inline-start:1.2em;font-size:.92em}
+.sdw{box-sizing:border-box;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:0;border-radius:18px;background:#fff;color:#1f1d2b;direction:rtl}
+.sdw::backdrop{background:rgba(20,16,30,.6)}
+.sdw .sdw__area{padding:22px 24px 24px}
+.sdw__area{max-width:420px;margin:0 auto;text-align:center;direction:rtl}
+.sdw__area .sdw__title{margin:0 0 12px;font-size:21px;line-height:1.7;font-weight:800;color:inherit}
+.sdw__disc{position:relative;max-width:320px;margin:0 auto 16px}
+.sdw__svg{display:block;width:100%;height:auto}
+.sdw__pin{position:absolute;top:-4px;left:50%;width:0;height:0;margin-left:-12px;border:12px solid transparent;border-top:22px solid #1f1d2b;border-bottom:0}
+.sdw__area p{margin:0 0 12px;line-height:1.9}
+.sdw__hint{font-size:14px;opacity:.8}
+.sdw__won{display:block;font-size:22px;line-height:1.7}
+.sdw__area .sdw__btn{display:block;box-sizing:border-box;width:100%;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:#8f1748;color:#fff;font:inherit;font-size:16px;font-weight:700;line-height:1.7;text-align:center;text-decoration:none;cursor:pointer}
+.sdw__area .sdw__btn:hover{background:#74113a;color:#fff}
+.sdw__area .sdw__btn[disabled]{opacity:.6}
+.sdw__area p.sdw__err{color:#b3261e}
+.sdw__code{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:12px 16px;border:2px dashed #8f1748;border-radius:12px;direction:ltr}
+.sdw__code b{font-size:20px;user-select:all;overflow-wrap:anywhere}
+.sdw__area .sdw__copy{border:0;background:none;color:#8f1748;font:inherit;font-weight:700;padding:6px;cursor:pointer}
+.sdw .sdw__x{position:absolute;top:10px;left:10px;z-index:1;width:40px;height:40px;min-height:0;padding:0;border:0;border-radius:50%;background:#f3f1f6;color:#1f1d2b;font-size:24px;line-height:40px;text-align:center;cursor:pointer}
+.sdw :focus-visible,.sdw-float:focus-visible{outline:3px solid #8f1748;outline-offset:2px}
+.sdw-float{position:fixed;bottom:18px;z-index:99990;min-height:44px;padding:8px 18px;border:2px solid #fff;border-radius:999px;background:#8f1748;color:#fff;font:inherit;font-size:15px;font-weight:700;line-height:1.7;cursor:pointer;box-shadow:0 8px 24px -8px rgba(0,0,0,.5)}
+.sdw-float:hover{background:#74113a;color:#fff}
+.sdw-float.is-right{right:18px}
+.sdw-float.is-left{left:18px}
+@media (max-width:768px){.sdw-float{bottom:84px}}

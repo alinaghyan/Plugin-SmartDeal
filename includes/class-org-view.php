@@ -133,6 +133,13 @@ final class Org_View {
 				$out[ $k ] = $n;
 			}
 		}
+		// Another plugin's tab: key => array( label, icon, '' ), drawn by the action «smartdeal_org_view_{key}».
+		foreach ( (array) apply_filters( 'smartdeal_org_tabs', array(), $org ) as $k => $n ) {
+			$k = sanitize_key( $k );
+			if ( ! isset( self::NAV[ $k ] ) && is_array( $n ) && isset( $n[0], $n[1] ) && has_action( 'smartdeal_org_view_' . $k ) ) {
+				$out[ $k ] = array( (string) $n[0], (string) $n[1], '' );
+			}
+		}
 		return $out;
 	}
 
@@ -161,7 +168,11 @@ final class Org_View {
 		if ( user_can( $user, Plugin::CAP_SETTINGS ) ) {
 			echo '<div class="note">شما مدیر فروشگاه هستید و پنل این سازمان را می‌بینید. هر کاری اینجا انجام دهید واقعی است. <a href="' . esc_url( Admin::url( array( 'tab' => 'orgs', 'org' => $org['id'] ) ) ) . '">تنظیمات این سازمان</a></div>';
 		}
-		self::{'v_' . $view}( $org );
+		if ( isset( $nav[ $view ] ) && ! isset( self::NAV[ $view ] ) ) {
+			do_action( 'smartdeal_org_view_' . $view, $org );
+		} else {
+			self::{'v_' . $view}( $org );
+		}
 		echo '</main></body></html>';
 		exit;
 	}

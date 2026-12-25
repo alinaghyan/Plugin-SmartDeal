@@ -5,7 +5,7 @@
  * It creates users, products and orders. Never run it on a live shop.
  */
 
-use SmartDeal\{Account, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Quotes, Shield, Lift, Rewards, Refill, Abuse, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
+use SmartDeal\{Account, Points, Wheel, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Quotes, Shield, Lift, Rewards, Refill, Abuse, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
 
 if ( 'local' !== wp_get_environment_type() && ! defined( 'SMARTDEAL_TEST' ) ) {
 	exit( "Set WP_ENVIRONMENT_TYPE=local first.\n" );
@@ -1551,6 +1551,132 @@ wp_set_current_user( $cu );
 ok( is_wp_error( apply_filters( 'pis_giftcard_register', $in, array( 'key' => 'b' ) ) ), 'customers cannot make cards' );
 wp_set_current_user( 0 );
 Util::save_settings( array( 'orgs_on' => 0, 'wallet_on' => 0, 'gifts_on' => 0 ) );
+
+/* ---- points ---- */
+delete_option( 'smartdeal_wheel_campaign' );
+Util::save_settings( array( 'wallet_on' => 1, 'wallet_engine' => 'own', 'cb_on' => 0, 'club_on' => 0, 'cb_delay' => 0, 'cb_ex_cats' => '[]', 'pt_on' => 1, 'pt_per' => 1000, 'pt_value' => 50, 'pt_min' => 20, 'pt_months' => 12, 'pt_signup' => 0, 'pt_review' => 7 ) );
+wp_set_current_user( 0 );
+$pu = $u16( '09127771001' );
+$q1 = order( $pu, '09127771001', array( $pa => 2 ), '', 'processing' );
+ok( 0 === Points::balance( $pu ), 'no points before completion' );
+$q1->update_status( 'completed' );
+Points::on_order( $q1->get_id() );
+ok( 200 === Points::balance( $pu ), 'points once, by money', Points::balance( $pu ) );
+Util::save_settings( array( 'pt_per' => 4000 ) );
+Points::on_order( $q1->get_id() );
+ok( 200 === Points::balance( $pu ), 'a new rate does not touch old orders', Points::balance( $pu ) );
+Util::save_settings( array( 'pt_per' => 1000 ) );
+$it = array_values( wc_get_order( $q1->get_id() )->get_items() )[0];
+wc_create_refund( array( 'order_id' => $q1->get_id(), 'amount' => $it->get_total() / 2, 'line_items' => array( $it->get_id() => array( 'qty' => 1, 'refund_total' => $it->get_total() / 2 ) ) ) );
+ok( 100 === Points::balance( $pu ), 'half refunded, half the points', Points::balance( $pu ) );
+ok( is_wp_error( Points::redeem( $pu, 10 ) ) && is_wp_error( Points::redeem( $pu, 101 ) ) && is_wp_error( Points::redeem( $pu, -5 ) ) && 100 === Points::balance( $pu ), 'too few, too many, negative' );
+$ev = array();
+$b0 = $bal( $pu );
+ok( 3000.0 === Points::redeem( $pu, 60 ) && 40 === Points::balance( $pu ) && 3000.0 === $bal( $pu ) - $b0 && 'points' === end( $ev )['source'] && 3000.0 === end( $ev )['amount'], 'points become wallet money and accounting hears it', array( Points::balance( $pu ), $bal( $pu ), end( $ev ) ) );
+wc_get_order( $q1->get_id() )->update_status( 'cancelled' );
+ok( 0 === Points::balance( $pu ), 'cancelled: what is left goes back, never below zero', Points::balance( $pu ) );
+Util::save_settings( array( 'cb_delay' => 3 ) );
+$q2 = order( $pu, '09127771001', array( $pa => 1 ) );
+ok( 0 === Points::balance( $pu ) && 100 === Points::coming( $pu ), 'wait for the return period', array( Points::balance( $pu ), Points::coming( $pu ) ) );
+wc_get_order( $q2->get_id() )->update_status( 'cancelled' );
+ok( 0 === Points::coming( $pu ) && 0 === Points::balance( $pu ), 'cancelled while waiting' );
+Util::save_settings( array( 'cb_delay' => 0 ) );
+ok( 50 === Points::manual( $pu, 50, 'x' ) && -50 === Points::manual( $pu, -80, 'x' ) && 0 === Points::manual( $pu, -1, 'x' ), 'manual change stops at zero' );
+$pe = $u16( '09127771003' );
+Points::give( $pe, 30, 'manual', 'old-1' );
+$wpdb->query( 'UPDATE ' . DB::t( 'points' ) . " SET due_at='2020-01-01' WHERE dedupe='old-1'" );
+Points::give( $pe, 5, 'manual', 'new-1' );
+ok( 30 === Points::ending( $pe ), 'ending soon is told', Points::ending( $pe ) );
+Points::spend( $pe, 10, 'spin', 'old-2' );
+Points::expire();
+Points::expire();
+ok( 5 === Points::balance( $pe ), 'old ones end once, new ones stay', Points::balance( $pe ) );
+order( $pu, '09127771001', array( $pa => 1 ) );
+$rv = static fn( int $ok ): int => (int) wp_insert_comment( array( 'comment_post_ID' => $GLOBALS['sd_pa'], 'user_id' => $GLOBALS['sd_pu'], 'comment_content' => 'خوب', 'comment_approved' => $ok ) );
+$GLOBALS['sd_pa'] = $pa;
+$GLOBALS['sd_pu'] = $pu;
+$n0 = Points::balance( $pu );
+wp_set_comment_status( $rv( 0 ), 'approve' );
+wp_set_comment_status( $rv( 0 ), 'approve' );
+ok( 7 === Points::balance( $pu ) - $n0, 'one review of a bought product', Points::balance( $pu ) - $n0 );
+$pn = $u16( '09127771002' );
+$GLOBALS['sd_pu'] = $pn;
+wp_set_comment_status( $rv( 0 ), 'approve' );
+ok( 0 === Points::balance( $pn ), 'no purchase, no points for a review' );
+Util::save_settings( array( 'pt_signup' => 25 ) );
+$ps = user();
+ok( 25 === Points::balance( $ps ), 'sign-up gift' );
+wp_set_current_user( 1 );
+ok( 0 === Points::balance( user() ), 'accounts made by staff get none' );
+wp_set_current_user( $pu );
+cart( array( $pa => 1 ) );
+ok( false !== strpos( Rewards::sentence(), Util::num( 100 ) . ' امتیاز' ), 'the cart says the points', Rewards::sentence() );
+ob_start();
+Rewards::page();
+$pg = ob_get_clean();
+ok( false !== strpos( $pg, 'smartdeal_redeem' ) && false === strpos( $pg, 'هنوز پاداشی' ), 'club page works with points alone' );
+
+/* ---- lucky wheel ---- */
+$wj = Wheel::clean( array( 'wh_k' => array( 'aaa', 'aaa', '', '', '' ), 'wh_type' => array( 'percent', 'evil', 'wallet', 'points', 'fixed' ), 'wh_value' => array( '۲۵۰', '9', '10,000', '12.7', '' ), 'wh_label' => array( '', '<b>هیچ</b>', '', '', '' ), 'wh_weight' => array( '۱', '1', '1', '1', '1' ), 'wh_stock' => array( '', '', '۲', '', '' ) ) );
+$wr = json_decode( $wj, true );
+ok( 4 === count( $wr ) && 100 == $wr[0]['value'] && 'none' === $wr[1]['type'] && 'aaa' !== $wr[1]['k'] && 'هیچ' === $wr[1]['label'] && 2 === $wr[2]['stock'] && 12 == $wr[3]['value'], 'prize rows are cleaned', $wr );
+$set = static function ( array $rows, array $more = array() ): void {
+	Util::save_settings( array_merge( array( 'wh_on' => 1, 'wh_who' => 'any', 'wh_free' => 1, 'wh_days' => 7, 'wh_order' => 0, 'wh_cost' => 0, 'wh_min' => 0, 'wh_from' => 0, 'wh_to' => 0, 'wh_rows' => wp_json_encode( array_map( static fn( $r ) => array( 'k' => $r[0], 'label' => $r[0], 'type' => $r[1], 'value' => $r[2], 'weight' => $r[3], 'stock' => $r[4] ?? 0 ), $rows ) ) ), $more ) );
+};
+$set( array( array( 'w1', 'percent', 15, 1 ), array( 'w2', 'none', 0, 0 ) ), array( 'wh_who' => 'any', 'wh_min' => 50000 ) );
+$wa = $u16( '09127772001' );
+$s1 = Wheel::spin( $wa );
+$cp = is_array( $s1 ) ? new WC_Coupon( $s1['code'] ) : null;
+ok( is_array( $s1 ) && 0 === $s1['index'] && $cp->get_id() && 'percent' === $cp->get_discount_type() && 15.0 === (float) $cp->get_amount() && '' !== $s1['expiry'], 'a personal percent code', $s1 );
+ok( is_wp_error( Wheel::spin( $wa ) ), 'one free turn per period' );
+wp_set_current_user( $wa );
+cart( array( $pa => 1 ), array( $s1['code'] ) );
+ok( 85000.0 === (float) WC()->cart->get_total( 'edit' ), 'the code works for the winner', WC()->cart->get_total( 'edit' ) );
+wp_set_current_user( $pn );
+cart( array( $pa => 1 ), array( $s1['code'] ) );
+ok( 100000.0 === (float) WC()->cart->get_total( 'edit' ), 'and for nobody else', WC()->cart->get_total( 'edit' ) );
+wp_set_current_user( 0 );
+wc_clear_notices();
+$wpdb->query( 'UPDATE ' . DB::t( 'spins' ) . " SET created_at='2020-01-01' WHERE user_id=$wa" );
+$set( array( array( 'w3', 'fixed', 12000, 1 ), array( 'w2', 'none', 0, 0 ) ) );
+$s2 = Wheel::spin( $wa );
+$cp = is_array( $s2 ) ? new WC_Coupon( $s2['code'] ) : null;
+ok( $cp && 12000.0 === (float) $cp->get_amount() && 'percent' !== $cp->get_discount_type() && 15.0 === (float) ( new WC_Coupon( $s1['code'] ) )->get_amount(), 'each code keeps its own prize', $s2 );
+$set( array( array( 'w4', 'wallet', 9000, 1, 1 ), array( 'w5', 'points', 11, 0 ) ) );
+$wb = $u16( '09127772002' );
+$s3 = Wheel::spin( $wb );
+ok( is_array( $s3 ) && 9000.0 === $bal( $wb ) && 'wheel' === end( $ev )['source'], 'wallet prize, with its own name for accounting', $s3 );
+$wc = $u16( '09127772003' );
+ok( is_wp_error( Wheel::spin( $wc ) ) && 0.0 === $bal( $wc ), 'the last piece is gone' );
+$set( array( array( 'w4', 'wallet', 9000, 1, 1 ), array( 'w5', 'points', 11, 1 ) ), array( 'wh_free' => 0, 'wh_order' => 80000, 'wh_since' => time() - 60 ) );
+ok( is_wp_error( Wheel::spin( $wc ) ), 'no free turn' );
+$wo = order( $wc, '09127772003', array( $pa => 1 ) );
+$n0 = Points::balance( $wc );
+ok( 1 === Wheel::chances( $wc )['turns'] && is_array( Wheel::spin( $wc ) ) && 11 === Points::balance( $wc ) - $n0 && is_wp_error( Wheel::spin( $wc ) ), 'an order gives one turn; points prize', array( Wheel::chances( $wc ), Points::balance( $wc ) - $n0 ) );
+Util::save_settings( array( 'wh_cost' => 100, 'wh_order' => 0 ) );
+$n0 = Points::balance( $wc );
+ok( is_wp_error( Wheel::spin( $wc ) ) && is_array( Wheel::spin( $wc, true ) ) && $n0 - 100 + 11 === Points::balance( $wc ) && is_wp_error( Wheel::spin( $wc, true ) ), 'a turn bought with points, only when asked and affordable', array( $n0, Points::balance( $wc ) ) );
+$set( array( array( 'w6', 'percent', 5, 1 ), array( 'w2', 'none', 0, 0 ) ), array( 'wh_who' => 'buyer' ) );
+ok( is_wp_error( Wheel::spin( $wb ) ), 'buyers only' );
+Util::save_settings( array( 'wh_who' => 'any' ) );
+$wcamp = Campaigns::get( (int) get_option( 'smartdeal_wheel_campaign' ) );
+Campaigns::set_status( $wcamp['id'], 'paused' );
+$wd = $u16( '09127772004' );
+$n0 = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'spins' ) );
+ok( is_wp_error( Wheel::spin( $wd ) ) && $n0 === (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::t( 'spins' ) ), 'stopped campaign: no turn is lost' );
+Campaigns::set_status( $wcamp['id'], 'active' );
+$set( array( array( 'a1', 'none', 0, 90 ), array( 'a2', 'none', 0, 10 ), array( 'a3', 'none', 0, 0 ) ) );
+$dr = new ReflectionMethod( Wheel::class, 'draw' );
+$dr->setAccessible( true );
+$hits = array( 0, 0, 0 );
+for ( $i = 0; $i < 2000; $i++ ) {
+	++$hits[ $dr->invoke( null )['index'] ];
+}
+ok( $hits[0] > 1700 && $hits[1] > 120 && 0 === $hits[2], 'chances follow the weights', $hits );
+Util::save_settings( array( 'wh_to' => time() - 5 ) );
+ok( ! Wheel::open() && is_wp_error( Wheel::spin( $wd ) ), 'closed after its last day' );
+Util::save_settings( array( 'wh_on' => 0, 'pt_on' => 0 ) );
+stop( $wcamp );
 
 /* ---- popups ---- */
 $w = Popups::defaults()['where'];

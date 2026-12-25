@@ -463,6 +463,13 @@ final class Admin_Pages {
 					$rows[] = array( $date( $r['updated_at'] ), $c['name'], $r['mobile'] ?: $c['phone'], Wallet::TYPES[ $r['type'] ] ?? '', (float) $r['amount'], Wallet::STATUS[ $r['status'] ] ?? '', $r['order_id'] ? (string) $r['order_id'] : '', $r['note'] );
 				}
 				break;
+			case 'points':
+			case 'spins':
+				if ( ! current_user_can( Plugin::CAP_SETTINGS ) ) {
+					return;
+				}
+				$rows = Admin_Points::rows( $what );
+				break;
 			case 'rewards':
 				if ( ! current_user_can( Plugin::CAP_SETTINGS ) ) {
 					return;
