@@ -18,7 +18,7 @@ global $wpdb;
 foreach ( array( 'campaigns', 'popups', 'lists', 'list_members', 'customers', 'orders', 'order_items', 'issues', 'usages', 'credit', 'wallet', 'wallet_batches', 'orgs', 'org_credit', 'org_dues', 'org_bills', 'org_events', 'org_consents', 'gifts', 'rewards', 'points', 'spins', 'flags', 'org_quotes', 'messages', 'carts', 'optout', 'log' ) as $smartdeal_table ) {
 	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}smartdeal_{$smartdeal_table}" ); // phpcs:ignore
 }
-foreach ( array( 'smartdeal_settings', 'smartdeal_db', 'smartdeal_sync', 'smartdeal_last_tick', 'smartdeal_flush', 'smartdeal_setup', 'smartdeal_thanks_campaign', 'smartdeal_wheel_campaign' ) as $smartdeal_option ) {
+foreach ( array( 'smartdeal_settings', 'smartdeal_db', 'smartdeal_sync', 'smartdeal_last_tick', 'smartdeal_flush', 'smartdeal_setup', 'smartdeal_thanks_campaign', 'smartdeal_wheel_campaign', 'smartdeal_bundle_campaign' ) as $smartdeal_option ) {
 	delete_option( $smartdeal_option );
 }
 $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE 'smartdeal\\_auto\\_%'" ); // phpcs:ignore

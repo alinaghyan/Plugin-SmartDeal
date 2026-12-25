@@ -79,6 +79,7 @@ final class Plugin {
 		Rewards::init();
 		Points::init();
 		Wheel::init();
+		Bundles::init();
 		Refill::init();
 		Abuse::init();
 		Studio::init();

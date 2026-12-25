@@ -30,6 +30,7 @@ final class Campaigns {
 			'popup'           => array( 'label' => 'کد پاپ‌آپ', 'desc' => 'کدی که بازدیدکننده از پاپ‌آپ می‌گیرد' ),
 			'thanks'          => array( 'label' => 'کارت تشکر داخل بسته', 'desc' => 'کدهای کارت تشکر افزونهٔ فاکتور؛ مقدارش از همان افزونه می‌آید' ),
 			'wheel'           => array( 'label' => 'گردونهٔ شانس', 'desc' => 'کدهای جایزهٔ گردونه؛ مقدار هر کد از همان جایزه می‌آید' ),
+			'bundle'          => array( 'label' => 'خرید یک‌جا', 'desc' => 'تخفیف خودکار کالاهایی که با یک دکمه با هم به سبد رفته‌اند؛ درصدش در افزونهٔ پیشنهادگر است' ),
 			'bulk'            => array( 'label' => 'تولید انبوه کد', 'desc' => 'ساخت چند کد یک‌بارمصرف برای چاپ یا توزیع' ),
 		);
 	}
@@ -280,7 +281,7 @@ final class Campaigns {
 			'groups' => Segments::sanitize( $groups ),
 		);
 		$mode = $one( $g( 'coupon', 'mode' ), array( 'unique', 'shared', 'none' ), 'unique' );
-		$mode = 'public' === $kind ? 'shared' : ( 'bulk' === $kind ? 'unique' : $mode );
+		$mode = in_array( $kind, array( 'public', 'bundle' ), true ) ? 'shared' : ( 'bulk' === $kind ? 'unique' : $mode );
 		$rows = array();
 		$from = (array) ( $in['coupon']['tier_from'] ?? array() );
 		$val  = (array) ( $in['coupon']['tier_val'] ?? array() );
@@ -311,7 +312,7 @@ final class Campaigns {
 			'per_user'     => $n( $g( 'coupon', 'per_user' ) ),
 			'max_codes'    => $n( $g( 'coupon', 'max_codes' ) ),
 			'stackable'    => empty( $in['coupon']['stackable'] ) ? 0 : 1,
-			'auto'         => 'public' === $kind && ! empty( $in['coupon']['auto'] ) ? 1 : 0,
+			'auto'         => 'bundle' === $kind || ( 'public' === $kind && ! empty( $in['coupon']['auto'] ) ) ? 1 : 0,
 			'owner_only'   => empty( $in['coupon']['owner_only'] ) ? 0 : 1,
 			'auto_owner'   => 'unique' === $mode && 'bulk' !== $kind && ! empty( $in['coupon']['auto_owner'] ) ? 1 : 0,
 			'popup_owner'  => 'unique' === $mode && 'bulk' !== $kind && ! empty( $in['coupon']['popup_owner'] ) ? 1 : 0,

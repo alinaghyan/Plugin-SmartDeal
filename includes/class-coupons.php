@@ -87,7 +87,7 @@ final class Coupons {
 		$amount = $cp['amount'];
 		switch ( $cp['type'] ) {
 			case 'percent':
-				$type = 'percent';
+				$type = 'bundle' === ( $c['kind'] ?? '' ) ? self::TYPE : 'percent'; // Sets are counted piece by piece.
 				break;
 			case 'fixed_product':
 				$type = 'fixed_product';
@@ -483,7 +483,7 @@ final class Coupons {
 
 	/** Remove rounding leftovers so «۵۰٬۰۰۰ تومان» is exactly that. Values are in cents. */
 	public static function exact_total( $discounts, $coupon ) {
-		if ( ! $coupon instanceof \WC_Coupon || ! $coupon->is_type( self::TYPE ) || 'yes' === get_option( 'woocommerce_calc_discounts_sequentially', 'no' ) ) {
+		if ( ! $coupon instanceof \WC_Coupon || ! $coupon->is_type( self::TYPE ) || Bundles::is( $coupon ) || 'yes' === get_option( 'woocommerce_calc_discounts_sequentially', 'no' ) ) {
 			return $discounts;
 		}
 		$ctx  = self::$ctx[ $coupon->get_id() ] ?? array( 'total' => 0, 'lines' => array() );
@@ -602,7 +602,7 @@ final class Coupons {
 	/* ---------- automatic discounts ---------- */
 
 	private static function auto_id( string $code ): int {
-		foreach ( Campaigns::live( 'public' ) as $c ) {
+		foreach ( array_merge( Campaigns::live( 'public' ), Campaigns::live( 'bundle' ) ) as $c ) {
 			if ( $c['config']['coupon']['auto'] && $c['coupon_id'] && wc_is_same_coupon( $code, get_the_title( $c['coupon_id'] ) ) ) {
 				return $c['id'];
 			}
@@ -653,7 +653,7 @@ final class Coupons {
 		if ( ! $solo( $manual ) ) {
 			$best = array( 0.0, '' );
 			$sum  = 0.0;
-			foreach ( Campaigns::live( 'public' ) as $c ) {
+			foreach ( array_merge( Campaigns::live( 'public' ), Campaigns::live( 'bundle' ) ) as $c ) {
 				if ( ! $c['config']['coupon']['auto'] || ! $c['coupon_id'] || in_array( $c['id'], $declined, true ) ) {
 					continue;
 				}

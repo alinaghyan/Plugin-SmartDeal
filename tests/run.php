@@ -5,7 +5,7 @@
  * It creates users, products and orders. Never run it on a live shop.
  */
 
-use SmartDeal\{Account, Points, Wheel, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Quotes, Shield, Lift, Rewards, Refill, Abuse, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
+use SmartDeal\{Account, Points, Wheel, Bundles, Accounts, Admin_Import, Campaigns, Carts, Coupons, Credit, Customers, DB, Export, Jalali, Lists, Messages, Cards, Consent, Gifts, Org_Auto, Org_Bills, Org_Credit, Org_Panel, Org_Signup, Org_Quotes, Shield, Lift, Rewards, Refill, Abuse, Org_Salary, Orgs, Popups, Referrals, Reports, Runner, Segments, Sheet, Util, Wallet, Wallet_Batch, Wallets};
 
 if ( 'local' !== wp_get_environment_type() && ! defined( 'SMARTDEAL_TEST' ) ) {
 	exit( "Set WP_ENVIRONMENT_TYPE=local first.\n" );
@@ -1677,6 +1677,75 @@ Util::save_settings( array( 'wh_to' => time() - 5 ) );
 ok( ! Wheel::open() && is_wp_error( Wheel::spin( $wd ) ), 'closed after its last day' );
 Util::save_settings( array( 'wh_on' => 0, 'pt_on' => 0 ) );
 stop( $wcamp );
+
+/* ---- sets put in the cart with one button (recommendation plugin) ---- */
+$b0 = get_option( Bundles::OPTION );
+delete_option( Bundles::OPTION );
+Util::save_settings( array( 'shield' => 'block', 'shield_margin' => 0 ) );
+Shield::init();
+$b1  = product( 100000 );
+$b2  = product( 200000 );
+$b3  = product( 50000 );
+$set = static function ( array $items, array $ids, float $off = 10 ): float {
+	WC()->session->set( 'smartdeal_declined', array() );
+	cart( $items );
+	do_action( 'pr_bundle_added', $ids, $off );
+	return (float) WC()->cart->get_discount_total();
+};
+$tot = static function (): float { WC()->cart->calculate_totals(); return (float) WC()->cart->get_discount_total(); };
+$qty = static function ( int $p, int $q ): void { foreach ( WC()->cart->get_cart() as $k => $i ) { if ( $p === $i['product_id'] ) { WC()->cart->set_quantity( $k, $q ); } } };
+$worth = static fn( array $p, float $off = 10 ): float => (float) apply_filters( 'pr_bundle_saving', 0, array_map( 'wc_get_product', $p ), $off );
+ok( $near( 35000, $worth( array( $b1, $b2, $b3 ) ) ), 'the page may promise the discount before the first sale' );
+ok( $near( 35000, $d = $set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) ) ), 'a complete set gets its percent', $d );
+$bc = Campaigns::get( (int) get_option( Bundles::OPTION ) );
+ok( $bc && 'bundle' === $bc['kind'] && 'active' === $bc['status'] && $bc['coupon_id'] > 0, 'reported under its own campaign', $bc );
+$qty( $b1, 3 );
+ok( $near( 35000, $d = $tot() ), 'extra pieces outside the set are full price', $d );
+$qty( $b2, 2 ); $qty( $b3, 2 );
+ok( $near( 70000, $d = $tot() ), 'two complete sets', $d );
+$qty( $b3, 0 );
+ok( 0.0 === $tot() && ! WC()->cart->get_applied_coupons(), 'an incomplete set loses the discount', WC()->cart->get_applied_coupons() );
+WC()->cart->add_to_cart( $b3, 1 );
+ok( $near( 35000, $d = $tot() ), 'complete again, discount again', $d );
+cart( array( $b1 => 1, $b2 => 1, $b3 => 1 ) );
+ok( 0.0 === $tot(), 'the same goods without the button: no discount; emptying the cart forgets the set' );
+cart( array( $b1 => 1 ), array( $cd( $bc ) ) );
+ok( ! WC()->cart->get_applied_coupons(), 'typing its code does not help' );
+$cost( $b1, 98000 );
+ok( $near( 27000, $worth( array( $b1, $b2, $b3 ) ) ) && $near( 27000, $d = $set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) ) ), 'never below cost, and the page says the same', $d );
+$cost( $b1, 0 );
+$c5 = shared( array( 'type' => 'percent', 'amount' => 10, 'stackable' => 1 ) );
+$set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) );
+WC()->cart->apply_coupon( $cd( $c5 ) );
+ok( $near( 70000, $d = $tot() ), 'together with a code that may be combined', $d );
+$set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2 ) );
+do_action( 'pr_bundle_added', array( $b1, $b3 ), 10 );
+ok( $near( 30000, $d = $tot() ), 'one piece belongs to one set', $d );
+$set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) );
+$bo = wc_create_order();
+foreach ( WC()->cart->get_cart() as $i ) {
+	$bo->add_product( wc_get_product( $i['product_id'] ), $i['quantity'] );
+}
+do_action( 'woocommerce_checkout_create_order', $bo, array() );
+$bo->save();
+WC()->cart->empty_cart();
+$bo->apply_coupon( $cd( $bc ) );
+ok( $near( 35000, $d = (float) $bo->get_discount_total() ), 'the order keeps its set', $d );
+$bo = wc_get_order( $bo->get_id() );
+$bo->recalculate_coupons();
+ok( $near( 35000, $d = (float) $bo->get_discount_total() ), 'recalculating it later changes nothing', $d );
+do_action( 'pr_bundle_added', array( $b1 ), 10 );
+ok( ! WC()->session->get( Bundles::KEY ), 'one product is not a set' );
+ok( $near( 175000, $worth( array( $b1, $b2, $b3 ), 95 ) ), 'never more than half' );
+wp_delete_post( $bc['coupon_id'], true );
+ok( $near( 35000, $d = $set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) ) ), 'its coupon deleted by hand: a new one is made', $d );
+stop( $bc );
+$bc = Campaigns::get( (int) get_option( Bundles::OPTION ) );
+Campaigns::set_status( $bc['id'], 'paused' );
+ok( 0.0 === $worth( array( $b1, $b2, $b3 ) ) && 0.0 === $set( array( $b1 => 1, $b2 => 1, $b3 => 1 ), array( $b1, $b2, $b3 ) ), 'stopped by the shop: no promise, no discount' );
+update_option( Bundles::OPTION, $b0, false );
+stop( $c5 );
+stop( $bc );
 
 /* ---- popups ---- */
 $w = Popups::defaults()['where'];

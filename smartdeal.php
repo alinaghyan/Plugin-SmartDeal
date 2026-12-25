@@ -3,7 +3,7 @@
 Plugin Name: SmartDeal | تخفیف هوشمند ووکامرس
 Plugin URI:  https://malidev.ir/
 Description: موتور تخفیف و کمپین فروش ووکامرس: کد تخفیف عمومی و اختصاصی، هدف‌گذاری مشتری، پیامک و ایمیل، پاپ‌آپ هوشمند، کمپین تولد، خوشامد، اعتبار سازمانی، کیف پول، پنل سازمانی، بازگشت مشتری، سبد رهاشده و معرفی دوستان، با تقویم شمسی و گزارش فروش.
-Version: 1.7.1
+Version: 1.8.0
 Requires at least: 6.2
 Requires PHP: 8.0
 Requires Plugins: woocommerce
@@ -17,7 +17,7 @@ Text Domain: smartdeal
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SMARTDEAL_VERSION', '1.7.1' ); // Keep equal to the "Version:" header.
+define( 'SMARTDEAL_VERSION', '1.8.0' ); // Keep equal to the "Version:" header.
 define( 'SMARTDEAL_FILE', __FILE__ );
 define( 'SMARTDEAL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SMARTDEAL_URL', plugin_dir_url( __FILE__ ) );
